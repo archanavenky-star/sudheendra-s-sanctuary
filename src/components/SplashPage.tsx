@@ -4,10 +4,15 @@ import { Button } from "@/components/ui/button";
 
 type SplashPageProps = {
   onEnter: () => void;
+  isExiting?: boolean;
 };
 
-const SplashPage = ({ onEnter }: SplashPageProps) => (
-  <main className="relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-background px-6 py-12">
+const SplashPage = ({ onEnter, isExiting = false }: SplashPageProps) => (
+  <main
+    className={`relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-background px-6 py-12 ${
+      isExiting ? "splash-out" : ""
+    }`}
+  >
     <img
       src={dawn}
       alt="Himalayan peaks emerging in the light of dawn"
@@ -28,6 +33,7 @@ const SplashPage = ({ onEnter }: SplashPageProps) => (
         type="button"
         variant="ghost"
         onClick={onEnter}
+        disabled={isExiting}
         className="group h-auto rounded-none border-b border-action/70 px-8 py-3 font-body text-xs font-normal uppercase tracking-[0.28em] text-action hover:bg-background/30 hover:text-primary"
       >
         Enter

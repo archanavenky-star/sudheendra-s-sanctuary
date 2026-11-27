@@ -1,23 +1,25 @@
 import { useEffect, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
-import SiteLayout from "@/components/SiteLayout";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import ReadingProgress from "@/components/ReadingProgress";
 import SeriesIndex from "@/components/SeriesIndex";
 import PageMeta from "@/components/PageMeta";
 import ShareWriting from "@/components/ShareWriting";
-import { getArticleBySlug, getArticlesByType, articles } from "@/data/content";
+import { Button } from "@/components/ui/button";
+import { getArticleBySlug, getArticlesByType } from "@/data/content";
 import { newestFirst } from "@/lib/reading";
 import { useSeriesProgress } from "@/hooks/use-series-progress";
+import { useWritings } from "@/hooks/use-writings";
 
 const ReadingPage = () => {
   const { slug } = useParams<{ slug: string }>();
-  const article = getArticleBySlug(slug ?? "");
+  const { data: writings = [], isLoading, isError, refetch } = useWritings();
+  const article = getArticleBySlug(writings, slug ?? "");
   const { progress, markFinished } = useSeriesProgress();
 
   const seriesArticles = useMemo(() => article?.type === "series" && article.seriesTitle
-    ? articles.filter((item) => item.seriesTitle === article.seriesTitle).sort((a, b) => (a.seriesPart ?? 0) - (b.seriesPart ?? 0))
-    : [], [article]);
+    ? writings.filter((item) => item.seriesTitle === article.seriesTitle).sort((a, b) => (a.seriesPart ?? 0) - (b.seriesPart ?? 0))
+    : [], [article, writings]);
 
   useEffect(() => {
     if (!article || article.type !== "series" || !article.seriesTitle || !article.seriesPart) return;
@@ -30,14 +32,39 @@ const ReadingPage = () => {
     return () => window.removeEventListener("scroll", completeAtEnd);
   }, [article, markFinished]);
 
+  if (isLoading) {
+    return (
+      <>
+        <PageMeta title="Opening reading" />
+        <div className="py-24 text-center">
+          <p className="font-heading text-2xl italic text-muted-foreground">Opening the reading…</p>
+        </div>
+      </>
+    );
+  }
+
+  if (isError) {
+    return (
+      <>
+        <PageMeta title="Unable to load writing" />
+        <div className="py-24 text-center">
+          <p className="font-heading text-2xl italic text-muted-foreground">Unable to load this writing right now.</p>
+          <Button type="button" variant="ghost" onClick={() => void refetch()} className="mt-6 rounded-none border-b border-primary/50 px-0 py-2 text-xs uppercase tracking-[0.18em] text-primary hover:bg-transparent">
+            Try again
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   if (!article) {
-    return <SiteLayout><PageMeta title="Writing not found" /><div className="py-20 text-center"><p className="font-heading text-2xl text-muted-foreground">This writing could not be found.</p><Link to="/" className="mt-6 inline-block min-h-11 py-3 text-sm text-primary">Return home →</Link></div></SiteLayout>;
+    return <><PageMeta title="Writing not found" /><div className="py-20 text-center"><p className="font-heading text-2xl text-muted-foreground">This writing could not be found.</p><Link to="/" className="mt-6 inline-block min-h-11 py-3 text-sm text-primary">Return home →</Link></div></>;
   }
 
   const currentSeriesIndex = seriesArticles.findIndex((item) => item.slug === article.slug);
   const seriesPrev = currentSeriesIndex > 0 ? seriesArticles[currentSeriesIndex - 1] : undefined;
   const seriesNext = currentSeriesIndex >= 0 && currentSeriesIndex < seriesArticles.length - 1 ? seriesArticles[currentSeriesIndex + 1] : undefined;
-  const sameType = newestFirst(getArticlesByType(article.type));
+  const sameType = newestFirst(getArticlesByType(writings, article.type));
   const typeIndex = sameType.findIndex((item) => item.slug === article.slug);
   const nextSameType = sameType[typeIndex + 1] ?? sameType[0];
   const back = article.type === "article" ? { to: "/articles", label: "Articles" } : article.type === "series" ? { to: "/series", label: "Series" } : { to: "/notes", label: "Insights" };
@@ -54,11 +81,11 @@ const ReadingPage = () => {
   });
 
   return (
-    <SiteLayout wide>
+    <>
       <PageMeta title={article.title} description={article.excerpt} />
       <ReadingProgress />
       <ReaderWatermark type={article.type} />
-      <article className="reading-enter relative z-10 mx-auto max-w-[1440px] px-6 md:px-12 xl:px-20">
+      <article className="relative z-10 mx-auto max-w-[1440px] px-6 md:px-12 xl:px-20">
         <header className="grid border-b border-border py-6 md:grid-cols-12 md:py-8">
           <div className="relative md:col-span-8 md:col-start-4">
             <ShareWriting title={article.title} className="absolute right-0 top-0" />
@@ -78,7 +105,7 @@ const ReadingPage = () => {
         {article.type === "series" && seriesPrev && <div className="mx-auto mt-5 max-w-[820px] text-center"><Link to={`/read/${seriesPrev.slug}`} className="inline-block min-h-11 py-3 text-sm text-muted-foreground transition-colors hover:text-primary">← Previous · Part {seriesPrev.seriesPart}</Link></div>}
         <div className="mx-auto mb-2 mt-5 max-w-[820px] text-center"><Link to={back.to} className="inline-block min-h-11 py-3 text-sm text-primary">← Back to {back.label}</Link></div>
       </article>
-    </SiteLayout>
+    </>
   );
 };
 

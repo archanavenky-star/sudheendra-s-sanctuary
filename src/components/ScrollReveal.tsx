@@ -19,9 +19,14 @@ const ScrollReveal = () => {
 
     const register = (root: ParentNode) => {
       root.querySelectorAll(REVEAL_SELECTOR).forEach((element) => {
-        if (element.classList.contains("scroll-reveal")) return;
+        if (element.classList.contains("is-revealed")) return;
         element.classList.add("scroll-reveal");
-        observer.observe(element);
+        const bounds = element.getBoundingClientRect();
+        if (bounds.bottom > 0 && bounds.top < window.innerHeight) {
+          element.classList.add("is-revealed");
+        } else {
+          observer.observe(element);
+        }
       });
     };
 

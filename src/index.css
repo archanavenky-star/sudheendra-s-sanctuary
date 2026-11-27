@@ -16,6 +16,9 @@
 
 @layer base {
   :root {
+    --page-motion-duration: 600ms;
+    --page-motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
+
     --background: 41 62% 96%;
     --foreground: 15 12% 16%;
 
@@ -137,33 +140,34 @@
   }
 
   .fade-in {
-    animation: fadeIn 0.8s ease-out forwards;
+    animation: pageEnter var(--page-motion-duration) var(--page-motion-easing) both;
     opacity: 0;
   }
 
+  .splash-out {
+    animation: splashOut var(--page-motion-duration) var(--page-motion-easing) both;
+  }
+
   .fade-in-delay {
-    animation: fadeIn 0.8s ease-out 0.2s forwards;
+    animation: pageEnter var(--page-motion-duration) var(--page-motion-easing) 0.2s both;
     opacity: 0;
   }
 
   .fade-in-delay-2 {
-    animation: fadeIn 0.8s ease-out 0.4s forwards;
+    animation: pageEnter var(--page-motion-duration) var(--page-motion-easing) 0.4s both;
     opacity: 0;
   }
 
-  .reading-enter {
-    animation: fadeIn 0.45s ease-out forwards;
+  .content-enter {
+    animation: pageEnter var(--page-motion-duration) var(--page-motion-easing) both;
     opacity: 0;
-  }
-
-  .route-enter {
-    animation: routeFade 0.4s ease-out both;
   }
 
   .scroll-reveal {
     opacity: 0;
-    transform: translateY(18px);
-    transition: opacity 1.05s ease-out, transform 1.05s ease-out;
+    transform: translateY(10px);
+    transition: opacity var(--page-motion-duration) var(--page-motion-easing),
+      transform var(--page-motion-duration) var(--page-motion-easing);
   }
 
   .scroll-reveal.is-revealed {
@@ -172,14 +176,14 @@
   }
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
 
-@keyframes routeFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@keyframes splashOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: translateY(-10px) scale(1.015); }
 }
 
 @media (min-width: 768px) {
@@ -187,9 +191,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fade-in, .fade-in-delay, .fade-in-delay-2, .reading-enter, .route-enter {
+  .fade-in, .fade-in-delay, .fade-in-delay-2, .content-enter {
     animation: none;
     opacity: 1;
+  }
+
+  .splash-out {
+    animation: none;
+    opacity: 0;
   }
 
   .scroll-reveal, .scroll-reveal.is-revealed {

@@ -1,18 +1,19 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, X } from "lucide-react";
-import { articles } from "@/data/content";
+import { useWritings } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 const WritingSearch = () => {
+  const { data: articles = [] } = useWritings();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const normalized = query.trim().toLocaleLowerCase();
   const results = useMemo(() => normalized
     ? articles.filter((item) => `${item.title} ${item.excerpt} ${item.body}`.toLocaleLowerCase().includes(normalized)).slice(0, 6)
-    : [], [normalized]);
+    : [], [articles, normalized]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

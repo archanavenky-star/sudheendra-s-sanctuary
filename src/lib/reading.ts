@@ -6,12 +6,17 @@ const MONTHS: Record<string, number> = {
 };
 
 export const dateValue = (date: string) => {
+  const isoTimestamp = Date.parse(date);
+  if (!Number.isNaN(isoTimestamp) && /^\d{4}-\d{2}-\d{2}/.test(date)) {
+    return isoTimestamp;
+  }
   const [day, month, year] = date.split(" ");
   const monthIndex = MONTHS[month?.toLowerCase() ?? ""];
   if (!day || monthIndex === undefined || !year) return 0;
   return Date.UTC(Number(year), monthIndex, Number(day));
 };
 
-export const newestFirst = (items: Article[]) => [...items].sort((a, b) => dateValue(b.date) - dateValue(a.date));
+export const newestFirst = (items: Article[]) =>
+  [...items].sort((a, b) => dateValue(b.publishedAt || b.date) - dateValue(a.publishedAt || a.date));
 
 export const readingTime = (body: string) => Math.max(1, Math.ceil(body.trim().split(/\s+/).filter(Boolean).length / 210));

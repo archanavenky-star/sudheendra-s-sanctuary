@@ -1,19 +1,22 @@
 import { Link } from "react-router-dom";
-import SiteLayout from "@/components/SiteLayout";
 import type { Article } from "@/data/content";
 import PageMeta from "@/components/PageMeta";
+import { Button } from "@/components/ui/button";
 
 interface CollectionPageProps {
   title: string;
   description: string;
   items: Article[];
   emblem: React.ReactNode;
+  isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
 }
 
-const CollectionPage = ({ title, description, items, emblem }: CollectionPageProps) => (
-  <SiteLayout wide>
+const CollectionPage = ({ title, description, items, emblem, isLoading = false, isError = false, onRetry }: CollectionPageProps) => (
+  <>
     <PageMeta title={title} description={description} />
-    <div className="fade-in mx-auto max-w-[1440px] px-6 pt-14 md:px-12 md:pt-24 xl:px-20">
+    <div className="mx-auto max-w-[1440px] px-6 pt-14 md:px-12 md:pt-24 xl:px-20">
       <header className="grid border-b border-border pb-14 md:grid-cols-12 md:pb-20">
         <div className="flex items-start text-primary/75 md:col-span-2">{emblem}</div>
         <div className="mt-8 md:col-span-7 md:col-start-4 md:mt-0">
@@ -23,7 +26,20 @@ const CollectionPage = ({ title, description, items, emblem }: CollectionPagePro
       </header>
 
       <div className="divide-y divide-border">
-        {items.length === 0 && <p className="py-20 font-heading text-2xl italic text-muted-foreground">New writings will appear here in time.</p>}
+        {isLoading ? (
+          <p className="py-20 font-heading text-2xl italic text-muted-foreground">Gathering writings…</p>
+        ) : isError ? (
+          <div className="py-20">
+            <p className="font-heading text-2xl italic text-muted-foreground">Unable to load writings right now.</p>
+            {onRetry && (
+              <Button type="button" variant="ghost" onClick={onRetry} className="mt-4 rounded-none border-b border-primary/50 px-0 py-2 text-xs uppercase tracking-[0.18em] text-primary hover:bg-transparent">
+                Try again
+              </Button>
+            )}
+          </div>
+        ) : items.length === 0 ? (
+          <p className="py-20 font-heading text-2xl italic text-muted-foreground">New writings will appear here in time.</p>
+        ) : null}
         {items.map((article, index) => (
           <Link key={article.slug} to={`/read/${article.slug}`} className="writing-row group grid py-10 md:grid-cols-12 md:py-14">
             <div className="flex items-baseline gap-4 md:col-span-2">
@@ -40,7 +56,7 @@ const CollectionPage = ({ title, description, items, emblem }: CollectionPagePro
         ))}
       </div>
     </div>
-  </SiteLayout>
+  </>
 );
 
 export default CollectionPage;

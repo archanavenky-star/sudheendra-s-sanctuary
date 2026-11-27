@@ -5,6 +5,7 @@ import authorPhoto from "@/assets/author-bio.jpg";
 import HimalayanFooter from "@/components/HimalayanFooter";
 import { Button } from "@/components/ui/button";
 import { getArticleBySlug } from "@/data/content";
+import { useWritings } from "@/hooks/use-writings";
 import ShareWriting from "@/components/ShareWriting";
 import WritingSearch from "@/components/WritingSearch";
 import {
@@ -31,16 +32,19 @@ const SiteLayout = ({
   wide?: boolean;
 }) => {
   const location = useLocation();
+  const { data: writings = [] } = useWritings();
   const isReadingPage = location.pathname.startsWith("/read/");
   const isHomePage = location.pathname === "/";
-  const readingArticle = isReadingPage ? getArticleBySlug(location.pathname.replace("/read/", "")) : undefined;
+  const readingArticle = isReadingPage ? getArticleBySlug(writings, location.pathname.replace("/read/", "")) : undefined;
   const readingType = readingArticle?.type;
   const [headerVisible, setHeaderVisible] = useState(true);
   const previousScroll = useRef(0);
 
   useEffect(() => {
+    setHeaderVisible(true);
+    previousScroll.current = 0;
+
     if (!isReadingPage) {
-      setHeaderVisible(true);
       return;
     }
     const handleScroll = () => {
@@ -50,7 +54,7 @@ const SiteLayout = ({
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [isReadingPage]);
+  }, [isReadingPage, location.pathname]);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -93,7 +97,7 @@ const SiteLayout = ({
             ))}
           </nav>
           <div className="flex items-center justify-self-end gap-1 sm:gap-2">
-            <WritingSearch />
+            {/* <WritingSearch /> */}
             <ShareWriting title={readingArticle?.title ?? "I Am The World"} className="shrink-0" />
             <Sheet>
               <SheetTrigger asChild>
