@@ -1,3 +1,15 @@
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as
+  | string
+  | undefined;
+
+export const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
+
 export interface SupabaseSession {
   access_token: string;
   refresh_token: string;
@@ -18,7 +30,9 @@ export const supabaseConfig = {
   anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? "",
 };
 
-export const isSupabaseConfigured = Boolean(supabaseConfig.url && supabaseConfig.anonKey);
+export const isSupabaseConfigured = Boolean(
+  supabaseConfig.url && supabaseConfig.anonKey,
+);
 
 let cachedSession: SupabaseSession | null = null;
 
@@ -52,20 +66,31 @@ const headers = (accessToken?: string, extra?: Record<string, string>) => ({
 const parseError = async (response: Response) => {
   try {
     const body = await response.json();
-    return body.message || body.error_description || body.error || `Request failed (${response.status})`;
+    return (
+      body.message ||
+      body.error_description ||
+      body.error ||
+      `Request failed (${response.status})`
+    );
   } catch {
     return `Request failed (${response.status})`;
   }
 };
 
-export async function signIn(email: string, password: string): Promise<SupabaseSession> {
+export async function signIn(
+  email: string,
+  password: string,
+): Promise<SupabaseSession> {
   if (!isSupabaseConfigured) throw new Error("Supabase is not configured yet.");
 
-  const response = await fetch(`${supabaseConfig.url}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: headers(undefined, { "Content-Type": "application/json" }),
-    body: JSON.stringify({ email, password }),
-  });
+  const response = await fetch(
+    `${supabaseConfig.url}/auth/v1/token?grant_type=password`,
+    {
+      method: "POST",
+      headers: headers(undefined, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ email, password }),
+    },
+  );
 
   if (!response.ok) throw new Error(await parseError(response));
   const data = await response.json();
@@ -81,11 +106,14 @@ export async function refreshSession(): Promise<SupabaseSession | null> {
   const session = loadSession();
   if (!session?.refresh_token || !isSupabaseConfigured) return null;
 
-  const response = await fetch(`${supabaseConfig.url}/auth/v1/token?grant_type=refresh_token`, {
-    method: "POST",
-    headers: headers(undefined, { "Content-Type": "application/json" }),
-    body: JSON.stringify({ refresh_token: session.refresh_token }),
-  });
+  const response = await fetch(
+    `${supabaseConfig.url}/auth/v1/token?grant_type=refresh_token`,
+    {
+      method: "POST",
+      headers: headers(undefined, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    },
+  );
 
   if (!response.ok) {
     saveSession(null);
@@ -122,8 +150,15 @@ export async function signOut() {
   saveSession(null);
 }
 
-export async function supabaseFetch<T = unknown>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
-  if (!isSupabaseConfigured) throw new Error("Supabase is not configured. Copy .env.example to .env.local and add your project values.");
+export async function supabaseFetch<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<T> {
+  if (!isSupabaseConfigured)
+    throw new Error(
+      "Supabase is not configured. Copy .env.example to .env.local and add your project values.",
+    );
 
   const session = await getSession();
   const response = await fetch(`${supabaseConfig.url}${path}`, {
@@ -150,11 +185,17 @@ export async function uploadBlogImage(file: File): Promise<string> {
 
   const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
   const path = `${Date.now()}-${crypto.randomUUID()}-${safeName}`;
-  const response = await fetch(`${supabaseConfig.url}/storage/v1/object/blog-images/${path}`, {
-    method: "POST",
-    headers: headers(session.access_token, { "Content-Type": file.type || "application/octet-stream", "x-upsert": "false" }),
-    body: file,
-  });
+  const response = await fetch(
+    `${supabaseConfig.url}/storage/v1/object/blog-images/${path}`,
+    {
+      method: "POST",
+      headers: headers(session.access_token, {
+        "Content-Type": file.type || "application/octet-stream",
+        "x-upsert": "false",
+      }),
+      body: file,
+    },
+  );
 
   if (!response.ok) throw new Error(await parseError(response));
   return `${supabaseConfig.url}/storage/v1/object/public/blog-images/${path}`;

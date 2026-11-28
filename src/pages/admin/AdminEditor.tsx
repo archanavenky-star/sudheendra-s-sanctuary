@@ -35,7 +35,7 @@ const AdminEditor = () => {
     if (!id) return;
     void getAdminBlog(id).then((blog) => {
       if (!blog) { setError("Writing not found."); setLoading(false); return; }
-      setForm({ slug: blog.slug, title: blog.title, excerpt: blog.excerpt, body: blog.body, type: blog.type, seriesTitle: blog.seriesTitle, seriesPart: blog.seriesPart, seriesTotalParts: blog.seriesTotalParts, coverImageUrl: blog.cover_image_url ?? undefined, authorName: blog.author_name, status: blog.status, publishedAt: blog.published_at });
+      setForm({ slug: blog.slug, title: blog.title, excerpt: blog.excerpt, body: blog.body, type: blog.type, seriesTitle: blog.seriesTitle, seriesPart: blog.seriesPart, seriesTotalParts: blog.seriesTotalParts, coverImageUrl: blog.cover_image_url ?? undefined, authorName: blog.author_name, status: blog.status, published_at: blog.published_at });
       setLoading(false);
     }).catch((err) => { setError(err instanceof Error ? err.message : "Could not load this writing."); setLoading(false); });
   }, [id]);
@@ -65,7 +65,7 @@ const AdminEditor = () => {
     if (!slug) { setError("Please provide a valid slug."); return; }
     setSaving(true); setError(null);
     try {
-      const payload = { ...form, slug, status, publishedAt: status === "published" ? (form.publishedAt || todayIso()) : null };
+      const payload = { ...form, slug, status, published_at: status === "published" ? (form.published_at || todayIso()) : null };
       const saved = editing && id ? await updateBlog(id, payload) : await createBlog(payload);
       navigate(`/admin/blogs/${saved.id}/edit`, { replace: true });
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save the writing."); }

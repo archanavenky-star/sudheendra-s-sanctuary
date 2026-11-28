@@ -6,7 +6,7 @@ export type BlogStatus = "draft" | "published";
 export type BlogType = Article["type"];
 
 export interface Blog extends Article {
-  id?: string;
+  id: string;
   status: BlogStatus;
   cover_image_url?: string | null;
   author_name?: string;
@@ -27,7 +27,7 @@ export interface BlogInput {
   coverImageUrl?: string;
   authorName?: string;
   status: BlogStatus;
-  publishedAt?: string | null;
+  published_at?: string | null;
 }
 
 const fromRow = (row: any): Blog => ({
@@ -91,7 +91,7 @@ const toRow = (input: BlogInput) => ({
   cover_image_url: input.coverImageUrl || null,
   author_name: input.authorName || "Sudheendra Chaitanya",
   status: input.status,
-  published_at: input.status === "published" ? (input.publishedAt || new Date().toISOString()) : null,
+  published_at: input.status === "published" ? (input.published_at || new Date().toISOString()) : null,
 });
 
 export async function createBlog(input: BlogInput): Promise<Blog> {

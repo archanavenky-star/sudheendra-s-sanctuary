@@ -1,4 +1,128 @@
+import { supabase } from "@/lib/supabase";
+
 export interface Article {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  date: string;
+  published_at?: string;
+  body: string;
+  type: "article" | "note" | "series";
+  seriesTitle?: string;
+  seriesPart?: number;
+  seriesTotalParts?: number;
+  coverImageUrl?: string;
+  authorName?: string;
+}
+
+export interface BlogRow {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  body: string;
+  type: "article" | "note" | "series";
+  series_title: string | null;
+  series_part: number | null;
+  series_total_parts: number | null;
+  cover_image_url: string | null;
+  author_name: string | null;
+  status: string;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+});
+
+export function formatDisplayDate(isoDate: string): string {
+  const timestamp = Date.parse(isoDate);
+  if (Number.isNaN(timestamp)) return "";
+  return dateFormatter.format(new Date(timestamp));
+}
+
+export function mapBlogRowToArticle(row: BlogRow): Article {
+  const published_at = row.published_at ?? row.created_at;
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    excerpt: row.excerpt ?? "",
+    date: formatDisplayDate(published_at),
+    published_at,
+    body: row.body,
+    type: row.type,
+    seriesTitle: row.series_title ?? undefined,
+    seriesPart: row.series_part ?? undefined,
+    seriesTotalParts: row.series_total_parts ?? undefined,
+    coverImageUrl: row.cover_image_url ?? undefined,
+    authorName: row.author_name ?? undefined,
+  };
+}
+
+export async function fetchPublishedArticles(): Promise<Article[]> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const { data, error } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+    )
+    .eq("status", "published")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data as BlogRow[] | null) ?? []).map(mapBlogRowToArticle);
+}
+
+export function getArticlesByType(
+  items: Article[],
+  type: Article["type"],
+): Article[] {
+  return items.filter((a) => a.type === type);
+}
+
+export function getArticleBySlug(
+  items: Article[],
+  slug: string,
+): Article | undefined {
+  return items.find((a) => a.slug === slug);
+}
+
+export function getSeriesGroups(
+  items: Article[],
+): { title: string; articles: Article[] }[] {
+  const seriesMap = new Map<string, Article[]>();
+  items
+    .filter((a) => a.type === "series" && a.seriesTitle)
+    .sort((a, b) => (a.seriesPart ?? 0) - (b.seriesPart ?? 0))
+    .forEach((a) => {
+      const title = a.seriesTitle;
+      if (!title) return;
+      const existing = seriesMap.get(title) ?? [];
+      existing.push(a);
+      seriesMap.set(title, existing);
+    });
+  return Array.from(seriesMap.entries()).map(([title, arts]) => ({
+    title,
+    articles: arts,
+  }));
+}
+
+export interface FallbackArticle {
+  id: string;
   slug: string;
   title: string;
   excerpt: string;
@@ -10,11 +134,13 @@ export interface Article {
   seriesTotalParts?: number;
 }
 
-export const articles: Article[] = [
+export const articles: FallbackArticle[] = [
   {
+    id: "1",
     slug: "namami-tam-vinayakam",
     title: "नमामि तं विनायकम्",
-    excerpt: "What do we seek when we visit Gaṇapati during the festival and offer our worship? Do we want him to quickly eliminate obstacles to our desires? Do we want him to prevent any external force from disturbing our peace?",
+    excerpt:
+      "What do we seek when we visit Gaṇapati during the festival and offer our worship? Do we want him to quickly eliminate obstacles to our desires? Do we want him to prevent any external force from disturbing our peace?",
     date: "13 September 2026",
     type: "article",
     body: `नताशुभाशु नाशकं
@@ -49,9 +175,12 @@ Ask Gaṇapati to take you to that space that already is in perfect order; it’
 ॐ गं गणपतये नमः ।।`,
   },
   {
+    id: "2",
+
     slug: "water-finds-its-level",
     title: "Water Finds Its Level",
-    excerpt: "On the nature of surrender — not as defeat, but as the deepest intelligence of life itself.",
+    excerpt:
+      "On the nature of surrender — not as defeat, but as the deepest intelligence of life itself.",
     date: "28 January 2026",
     type: "article",
     body: `Watch water. It never struggles against the shape of the vessel. It never argues with gravity. And yet, it carves canyons.
@@ -79,9 +208,12 @@ Today, notice one place where you are resisting what is. Not a grand resistance 
 You may find that in that letting go, something loosens. Something breathes. And like water, you begin to find your level.`,
   },
   {
+    id: "3",
+
     slug: "the-world-within",
     title: "The World Within",
-    excerpt: "What we meet as the world is never separate from the mind through which we meet it.",
+    excerpt:
+      "What we meet as the world is never separate from the mind through which we meet it.",
     date: "21 January 2026",
     type: "article",
     body: `We speak of the world as though it exists at a distance — a vast arrangement of people, places, and events unfolding somewhere outside us. Yet every world we have ever known has appeared here, within awareness.
@@ -101,6 +233,8 @@ Can we look before naming? Can we listen before preparing a reply? In that brief
 The invitation is not to withdraw from life, but to meet it more intimately. When the division between inner and outer softens, care is no longer an ideal. It becomes the natural movement of seeing that nothing is truly apart.`,
   },
   {
+    id: "4",
+
     slug: "on-presence",
     title: "On Presence",
     excerpt: "You are not your past. You are not your future. You are this.",
@@ -115,9 +249,12 @@ Notice: right now, as you read this, you are here. The mind may wander to what h
 The practice is absurdly simple, which is why we overlook it. Stop. Breathe. Notice that you are noticing. That is all. That is everything.`,
   },
   {
+    id: "5",
+
     slug: "the-weight-of-a-name",
     title: "The Weight of a Name",
-    excerpt: "We carry our identities like stones in a pocket, forgetting we placed them there ourselves.",
+    excerpt:
+      "We carry our identities like stones in a pocket, forgetting we placed them there ourselves.",
     date: "8 January 2026",
     type: "note",
     body: `You were given a name before you could speak. Before you knew what a name was. And from that moment, a story began to be written — not by you, but around you.
@@ -133,9 +270,11 @@ This question is not meant to frighten. It is meant to free. Beneath every name,
 You do not need to discard your name. Simply hold it lightly. Like a leaf on an open palm, not a stone in a clenched fist.`,
   },
   {
+    id: "6",
     slug: "the-nature-of-awareness-part-1",
     title: "The Nature of Awareness — Part I: The Mirror",
-    excerpt: "Awareness is like a mirror. It reflects everything and holds nothing. This is the first in a series exploring what we truly are.",
+    excerpt:
+      "Awareness is like a mirror. It reflects everything and holds nothing. This is the first in a series exploring what we truly are.",
     date: "1 January 2026",
     type: "series",
     seriesTitle: "The Nature of Awareness",
@@ -164,9 +303,12 @@ For the rest of today, see if you can notice awareness itself — not what you a
 In Part II, we will explore why awareness is often overlooked, and what happens when we begin to rest in it.`,
   },
   {
+    id: "7",
+
     slug: "the-nature-of-awareness-part-2",
     title: "The Nature of Awareness — Part II: The Overlooked Obvious",
-    excerpt: "We search for peace in experiences, never realising it is the space in which all experience occurs.",
+    excerpt:
+      "We search for peace in experiences, never realising it is the space in which all experience occurs.",
     date: "10 January 2026",
     type: "series",
     seriesTitle: "The Nature of Awareness",
@@ -199,9 +341,12 @@ This takes no effort. In fact, effort obscures it. It is what is left when all e
 In Part III, we will explore how living from awareness transforms our relationship with the world.`,
   },
   {
+    id: "8",
+
     slug: "the-nature-of-awareness-part-3",
     title: "The Nature of Awareness — Part III: Living as Awareness",
-    excerpt: "When the search ends, life begins. Not a different life — this very life, seen with new eyes.",
+    excerpt:
+      "When the search ends, life begins. Not a different life — this very life, seen with new eyes.",
     date: "20 January 2026",
     type: "series",
     seriesTitle: "The Nature of Awareness",
@@ -232,24 +377,3 @@ This is the end of the series, but it is not a conclusion. It is an ongoing invi
 And that is enough. That has always been enough.`,
   },
 ];
-
-export function getArticlesByType(type: Article["type"]): Article[] {
-  return articles.filter((a) => a.type === type);
-}
-
-export function getArticleBySlug(slug: string): Article | undefined {
-  return articles.find((a) => a.slug === slug);
-}
-
-export function getSeriesGroups(): { title: string; articles: Article[] }[] {
-  const seriesMap = new Map<string, Article[]>();
-  articles
-    .filter((a) => a.type === "series" && a.seriesTitle)
-    .sort((a, b) => (a.seriesPart ?? 0) - (b.seriesPart ?? 0))
-    .forEach((a) => {
-      const existing = seriesMap.get(a.seriesTitle!) ?? [];
-      existing.push(a);
-      seriesMap.set(a.seriesTitle!, existing);
-    });
-  return Array.from(seriesMap.entries()).map(([title, arts]) => ({ title, articles: arts }));
-}
