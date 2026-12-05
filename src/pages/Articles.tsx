@@ -1,8 +1,8 @@
+import bodhi from "@/assets/bodhi-leaf.png";
 import { getArticlesByType } from "@/data/content";
 import { useWritings } from "@/hooks/use-writings";
 import { newestFirst } from "@/lib/reading";
 import CollectionPage from "@/components/CollectionPage";
-import bodhi from "@/assets/bodhi-leaf.png";
 
 const Articles = () => {
   const { data: writings = [], isLoading, isError, refetch } = useWritings();
@@ -20,5 +20,4 @@ const Articles = () => {
     />
   );
 };
-
 export default Articles;

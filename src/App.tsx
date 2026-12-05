@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -12,6 +12,11 @@ import Series from "./pages/Series";
 import ReadingPage from "./pages/ReadingPage";
 import NotFound from "./pages/NotFound";
 import Home from "./pages/Home";
+import AdminLogin from "./pages/admin/AdminLogin";
+import AdminBlogs from "./pages/admin/AdminBlogs";
+import AdminEditor from "./pages/admin/AdminEditor";
+import AdminGuard from "./components/AdminGuard";
+import { AdminAuthProvider } from "./hooks/use-admin-auth";
 import ScrollReveal from "@/components/ScrollReveal";
 import SiteLayout from "./components/SiteLayout";
 import { fetchPublishedArticles } from "@/data/content";
@@ -46,8 +51,6 @@ const AppRoutes = () => {
       return false;
     }
   });
-  const [isExiting, setIsExiting] = useState(false);
-  const exitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     void client.prefetchQuery({
@@ -57,64 +60,86 @@ const AppRoutes = () => {
     });
   }, [client]);
 
-  useEffect(
-    () => () => {
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-      }
-    },
-    [],
-  );
-
   const enterSite = () => {
-    if (isExiting) return;
+    if (hasEntered) return;
 
     try {
       window.sessionStorage.setItem(SPLASH_SESSION_KEY, "true");
     } catch {
       // The splash can still be dismissed when session storage is unavailable.
     }
-    setIsExiting(true);
-    const exitDuration = window.matchMedia("(prefers-reduced-motion: reduce)")
-      .matches
-      ? 0
-      : 600;
-    exitTimerRef.current = window.setTimeout(() => {
-      setHasEntered(true);
-    }, exitDuration);
+    setHasEntered(true);
   };
 
-  if (location.pathname === "/" && !hasEntered) {
-    return <SplashPage onEnter={enterSite} isExiting={isExiting} />;
-  }
+  const openSplash = () => {
+    try {
+      window.sessionStorage.removeItem(SPLASH_SESSION_KEY);
+    } catch {
+      // Updating state still re-opens the splash when storage is unavailable.
+    }
+    setHasEntered(false);
+  };
+
+  const showSplash = location.pathname === "/" && !hasEntered;
+  const splashTransition = {
+    duration: shouldReduceMotion ? 0 : 0.6,
+    ease: [0.22, 1, 0.36, 1] as const,
+  };
 
   return (
-    <SiteLayout wide>
-      <AnimatePresence mode="wait" initial={false} onExitComplete={scrollToTop}>
+    <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
+      {showSplash ? (
         <motion.div
-          key={location.pathname}
-          className="route-transition"
-          initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -8 }}
-          transition={{
-            duration: shouldReduceMotion ? 0 : 0.2,
-            ease: "easeOut",
-          }}
+          key="splash"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={splashTransition}
         >
-          <ScrollToTop />
-          <ScrollReveal />
-          <Routes location={location}>
-            <Route path="/" element={<Home />} />
-            <Route path="/articles" element={<Articles />} />
-            <Route path="/notes" element={<Notes />} />
-            <Route path="/series" element={<Series />} />
-            <Route path="/read/:slug" element={<ReadingPage />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          <SplashPage onEnter={enterSite} />
         </motion.div>
-      </AnimatePresence>
-    </SiteLayout>
+      ) : (
+        <motion.div
+          key="site"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={splashTransition}
+        >
+          <SiteLayout wide onOpenSplash={openSplash}>
+            <AnimatePresence mode="wait" initial={false} onExitComplete={scrollToTop}>
+              <motion.div
+                key={location.pathname}
+                className="route-transition"
+                initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -8 }}
+                transition={{
+                  duration: shouldReduceMotion ? 0 : 0.2,
+                  ease: "easeOut",
+                }}
+              >
+                <ScrollToTop />
+                <ScrollReveal />
+                <Routes location={location}>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/articles" element={<Articles />} />
+                  <Route path="/notes" element={<Notes />} />
+                  <Route path="/series" element={<Series />} />
+                  <Route path="/read/:slug" element={<ReadingPage />} />
+                  <Route path="/admin/login" element={<AdminLogin />} />
+                  <Route path="/admin" element={<AdminGuard><AdminBlogs /></AdminGuard>} />
+                  <Route path="/admin/blogs" element={<AdminGuard><AdminBlogs /></AdminGuard>} />
+                  <Route path="/admin/blogs/new" element={<AdminGuard><AdminEditor /></AdminGuard>} />
+                  <Route path="/admin/blogs/:id/edit" element={<AdminGuard><AdminEditor /></AdminGuard>} />
+                 <Route path="*" element={<NotFound />} />
+                </Routes>
+              </motion.div>
+            </AnimatePresence>
+          </SiteLayout>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
@@ -124,7 +149,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <AppRoutes />
+        <AdminAuthProvider><AppRoutes /></AdminAuthProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

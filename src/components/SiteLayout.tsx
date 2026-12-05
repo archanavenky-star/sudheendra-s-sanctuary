@@ -27,9 +27,11 @@ const navItems = [
 const SiteLayout = ({
   children,
   wide = false,
+  onOpenSplash,
 }: {
   children: React.ReactNode;
   wide?: boolean;
+  onOpenSplash?: () => void;
 }) => {
   const location = useLocation();
   const { data: writings = [] } = useWritings();
@@ -59,7 +61,7 @@ const SiteLayout = ({
   return (
     <div className="flex min-h-screen flex-col">
       <header className={`sticky top-0 z-50 border-b border-border/70 bg-background/95 backdrop-blur-sm transition-transform duration-300 ${headerVisible ? "translate-y-0" : "-translate-y-full"}`}>
-        <div className={`mx-auto grid max-w-[1440px] grid-cols-[1fr_auto] items-center px-6 sm:grid-cols-[180px_1fr_280px] md:px-12 xl:px-20 ${isReadingPage ? "py-3 md:py-4" : "py-5 md:py-7"}`}>
+        <div className={`mx-auto grid max-w-[1440px] grid-cols-[1fr_auto] items-center px-6 sm:grid-cols-[180px_1fr_280px] md:px-12 xl:px-20 py-5 md:py-7`}>
           <Link
             to="/"
             className="justify-self-start"
@@ -67,6 +69,10 @@ const SiteLayout = ({
             onClick={(event) => {
               if (!isHomePage) return;
               event.preventDefault();
+              if (onOpenSplash) {
+                onOpenSplash();
+                return;
+              }
               try {
                 window.sessionStorage.removeItem("iatw-splash-seen");
               } catch {
@@ -78,7 +84,7 @@ const SiteLayout = ({
             <img
               src={logo}
               alt="I Am The World — What runs the world runs the me"
-              className={`w-auto ${isReadingPage ? "h-[58px] md:h-[66px]" : "h-[76px] md:h-[88px]"}`}
+              className={`w-auto h-[76px] md:h-[88px]`}
             />
           </Link>
           <nav className="col-span-2 mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 sm:col-span-1 sm:mt-0 md:gap-x-8" aria-label="Main navigation">
@@ -113,6 +119,9 @@ const SiteLayout = ({
                 className="w-full overflow-y-auto border-primary/20 bg-background px-8 pb-12 pt-20 shadow-2xl sm:max-w-[520px] md:px-14 md:pt-24 [&>button]:right-5 [&>button]:top-5 [&>button]:flex [&>button]:h-8 [&>button]:w-8 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full [&>button]:border-0 [&>button]:text-primary/50 [&>button]:opacity-70 [&>button]:transition-colors [&>button]:hover:bg-muted [&>button]:hover:text-primary [&>button>svg]:h-3.5 [&>button>svg]:w-3.5"
               >
                 <SheetHeader className="space-y-0 text-left">
+                  <p className="text-[10px] uppercase tracking-[0.28em] text-muted-foreground mb-7">
+                    The writer
+                  </p>
                   <div className="overflow-hidden border border-border">
                     <img
                       src={authorPhoto}

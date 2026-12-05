@@ -100,7 +100,7 @@ describe("content helpers and Supabase mapping", () => {
       title: "नमामि तं विनायकम्",
       excerpt: "Seeking freedom from inertia.",
       date: "13 September 2026",
-      publishedAt: "2026-09-12T18:30:00+00:00",
+      published_at: "2026-09-12T18:30:00+00:00",
       type: "article",
       authorName: "Sudheendra Chaitanya",
     });
@@ -118,7 +118,7 @@ describe("content helpers and Supabase mapping", () => {
     expect(groups[0].articles.map((a) => a.seriesPart)).toEqual([1, 2]);
   });
 
-  it("sorts newestFirst using publishedAt ISO timestamps and legacy dates", () => {
+  it("sorts newestFirst using published_at ISO timestamps and legacy dates", () => {
     const mapped = sampleRows.map(mapBlogRowToArticle);
     const sorted = newestFirst(mapped);
     expect(sorted[0].slug).toBe("namami-tam-vinayakam");

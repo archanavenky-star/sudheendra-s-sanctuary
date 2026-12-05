@@ -13,7 +13,7 @@ const sampleNotes: Article[] = [
     title: "On Presence",
     excerpt: "You are this.",
     date: "15 January 2026",
-    publishedAt: "2026-01-14T18:30:00+00:00",
+    published_at: "2026-01-14T18:30:00+00:00",
     body: "First insight paragraph.\n\nSecond insight paragraph.",
     type: "note",
   },
