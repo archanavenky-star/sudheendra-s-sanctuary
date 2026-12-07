@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Edit3, ExternalLink, FileText, Search, Trash2 } from "lucide-react";
+import { Edit3, ExternalLink, FileText, Search, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import BulkUploadDialog from "@/components/BulkUploadDialog";
 import LoadingState from "@/components/LoadingState";
 import AdminLayout from "@/components/AdminLayout";
 import { deleteBlog, listAdminBlogs, type Blog } from "@/lib/blog";
@@ -14,6 +15,7 @@ const AdminBlogs = () => {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -41,8 +43,18 @@ const AdminBlogs = () => {
   return <AdminLayout>
     <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
       <div><p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Content</p><h1 className="mt-2 font-heading text-5xl text-primary">Writings</h1></div>
-      <div className="relative w-full md:w-80"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Search writings…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:w-72 md:w-80"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="Search writings…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+        <Button type="button" variant="outline" onClick={() => setBulkOpen(true)}><Upload className="mr-2 h-4 w-4" />Bulk upload .txt</Button>
+      </div>
     </div>
+
+    <BulkUploadDialog
+      open={bulkOpen}
+      onOpenChange={setBulkOpen}
+      existingSlugs={blogs.map((blog) => blog.slug)}
+      onUploaded={(created) => setBlogs((items) => [...created, ...items])}
+    />
 
     {error && <div className="mt-8 border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>}
     {loading ? <LoadingState /> : (

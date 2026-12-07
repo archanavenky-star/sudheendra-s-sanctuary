@@ -4,7 +4,11 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import SplashPage from "@/components/SplashPage";
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import Articles from "./pages/Articles";
 import Notes from "./pages/Notes";
@@ -51,7 +55,20 @@ const AppRoutes = () => {
       return false;
     }
   });
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  useLayoutEffect(() => {
+    const root = document.documentElement;
 
+    if (isAdminRoute) {
+      root.classList.add("admin-route");
+    } else {
+      root.classList.remove("admin-route");
+    }
+
+    return () => {
+      root.classList.remove("admin-route");
+    };
+  }, [isAdminRoute]);
   useEffect(() => {
     void client.prefetchQuery({
       queryKey: WRITINGS_QUERY_KEY,
@@ -86,6 +103,83 @@ const AppRoutes = () => {
     ease: [0.22, 1, 0.36, 1] as const,
   };
 
+  // Admin pages: no public SiteLayout, header or footer
+  if (isAdminRoute) {
+    return (
+      <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
+        <motion.div
+          key="site"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={splashTransition}
+        >
+          <AnimatePresence
+            mode="wait"
+            initial={false}
+            onExitComplete={scrollToTop}
+          >
+            <motion.div
+              key={location.pathname}
+              className="route-transition"
+              initial={{
+                opacity: 0,
+                y: shouldReduceMotion ? 0 : 8,
+              }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{
+                opacity: 0,
+                y: shouldReduceMotion ? 0 : -8,
+              }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.2,
+                ease: "easeOut",
+              }}
+            >
+              <Routes>
+                <Route path="/admin/login" element={<AdminLogin />} />
+                <Route
+                  path="/admin"
+                  element={
+                    <AdminGuard>
+                      <AdminBlogs />
+                    </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/admin/blogs"
+                  element={
+                    <AdminGuard>
+                      <AdminBlogs />
+                    </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/admin/blogs/new"
+                  element={
+                    <AdminGuard>
+                      <AdminEditor />
+                    </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/admin/blogs/:id/edit"
+                  element={
+                    <AdminGuard>
+                      <AdminEditor />
+                    </AdminGuard>
+                  }
+                />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </motion.div>
+          </AnimatePresence>
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
+
+  // Public website
   return (
     <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
       {showSplash ? (
@@ -107,13 +201,23 @@ const AppRoutes = () => {
           transition={splashTransition}
         >
           <SiteLayout wide onOpenSplash={openSplash}>
-            <AnimatePresence mode="wait" initial={false} onExitComplete={scrollToTop}>
+            <AnimatePresence
+              mode="wait"
+              initial={false}
+              onExitComplete={scrollToTop}
+            >
               <motion.div
                 key={location.pathname}
                 className="route-transition"
-                initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 8 }}
+                initial={{
+                  opacity: 0,
+                  y: shouldReduceMotion ? 0 : 8,
+                }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -8 }}
+                exit={{
+                  opacity: 0,
+                  y: shouldReduceMotion ? 0 : -8,
+                }}
                 transition={{
                   duration: shouldReduceMotion ? 0 : 0.2,
                   ease: "easeOut",
@@ -121,18 +225,14 @@ const AppRoutes = () => {
               >
                 <ScrollToTop />
                 <ScrollReveal />
+
                 <Routes location={location}>
                   <Route path="/" element={<Home />} />
                   <Route path="/articles" element={<Articles />} />
                   <Route path="/notes" element={<Notes />} />
                   <Route path="/series" element={<Series />} />
                   <Route path="/read/:slug" element={<ReadingPage />} />
-                  <Route path="/admin/login" element={<AdminLogin />} />
-                  <Route path="/admin" element={<AdminGuard><AdminBlogs /></AdminGuard>} />
-                  <Route path="/admin/blogs" element={<AdminGuard><AdminBlogs /></AdminGuard>} />
-                  <Route path="/admin/blogs/new" element={<AdminGuard><AdminEditor /></AdminGuard>} />
-                  <Route path="/admin/blogs/:id/edit" element={<AdminGuard><AdminEditor /></AdminGuard>} />
-                 <Route path="*" element={<NotFound />} />
+                  <Route path="*" element={<NotFound />} />
                 </Routes>
               </motion.div>
             </AnimatePresence>
@@ -149,7 +249,9 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <AdminAuthProvider><AppRoutes /></AdminAuthProvider>
+        <AdminAuthProvider>
+          <AppRoutes />
+        </AdminAuthProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

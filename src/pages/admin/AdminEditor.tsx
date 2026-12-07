@@ -12,10 +12,8 @@ import AdminLayout from "@/components/AdminLayout";
 import LoadingState from "@/components/LoadingState";
 import BlogBody from "@/components/BlogBody";
 import { sanitizeHtml } from "@/lib/sanitize";
-import { createBlog, getAdminBlog, updateBlog, type BlogInput, type BlogType, type BlogStatus } from "@/lib/blog";
+import { createBlog, getAdminBlog, slugify, updateBlog, type BlogInput, type BlogType, type BlogStatus } from "@/lib/blog";
 import { uploadBlogImage } from "@/lib/supabase";
-
-const slugify = (value: string) => value.toLowerCase().trim().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100);
 
 const todayIso = () => new Date().toISOString();
 

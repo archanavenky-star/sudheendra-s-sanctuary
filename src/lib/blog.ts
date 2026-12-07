@@ -1,6 +1,7 @@
 import type { Article } from "@/data/content";
 import { articles as fallbackArticles } from "@/data/content";
 import { supabaseFetch, isSupabaseConfigured } from "@/lib/supabase";
+import { autoFormat } from "@/lib/text-formatter";
 
 export type BlogStatus = "draft" | "published";
 export type BlogType = Article["type"];
@@ -49,33 +50,63 @@ const fromRow = (row: any): Blog => ({
   updated_at: row.updated_at,
 });
 
+export const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100);
+
 export const formatDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(date);
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
 };
 
-const fallback = (): Blog[] => fallbackArticles.map((article) => ({ ...article, status: "published" as const }));
+const fallback = (): Blog[] =>
+  fallbackArticles.map((article) => ({
+    ...article,
+    status: "published" as const,
+  }));
 
 export async function listPublishedBlogs(): Promise<Blog[]> {
   if (!isSupabaseConfigured) return fallback();
-  const rows = await supabaseFetch<any[]>("/rest/v1/blogs?select=*&status=eq.published&order=published_at.desc");
+  const rows = await supabaseFetch<any[]>(
+    "/rest/v1/blogs?select=*&status=eq.published&order=published_at.desc",
+  );
   return rows.map(fromRow);
 }
 
 export async function listAdminBlogs(): Promise<Blog[]> {
-  const rows = await supabaseFetch<any[]>("/rest/v1/blogs?select=*&order=updated_at.desc");
+  const rows = await supabaseFetch<any[]>(
+    "/rest/v1/blogs?select=*&order=updated_at.desc",
+  );
   return rows.map(fromRow);
 }
 
-export async function getPublishedBlogBySlug(slug: string): Promise<Blog | undefined> {
-  if (!isSupabaseConfigured) return fallback().find((article) => article.slug === slug);
-  const rows = await supabaseFetch<any[]>(`/rest/v1/blogs?select=*&slug=eq.${encodeURIComponent(slug)}&status=eq.published&limit=1`);
+export async function getPublishedBlogBySlug(
+  slug: string,
+): Promise<Blog | undefined> {
+  if (!isSupabaseConfigured)
+    return fallback().find((article) => article.slug === slug);
+  const rows = await supabaseFetch<any[]>(
+    `/rest/v1/blogs?select=*&slug=eq.${encodeURIComponent(slug)}&status=eq.published&limit=1`,
+  );
   return rows[0] ? fromRow(rows[0]) : undefined;
 }
 
 export async function getAdminBlog(id: string): Promise<Blog | undefined> {
-  const rows = await supabaseFetch<any[]>(`/rest/v1/blogs?select=*&id=eq.${encodeURIComponent(id)}&limit=1`);
+  const rows = await supabaseFetch<any[]>(
+    `/rest/v1/blogs?select=*&id=eq.${encodeURIComponent(id)}&limit=1`,
+  );
   return rows[0] ? fromRow(rows[0]) : undefined;
 }
 
@@ -91,32 +122,61 @@ const toRow = (input: BlogInput) => ({
   cover_image_url: input.coverImageUrl || null,
   author_name: input.authorName || "Sudheendra Chaitanya",
   status: input.status,
-  published_at: input.status === "published" ? (input.published_at || new Date().toISOString()) : null,
+  published_at:
+    input.status === "published"
+      ? input.published_at || new Date().toISOString()
+      : null,
 });
 
-export async function createBlog(input: BlogInput): Promise<Blog> {
+
+export interface CreateBlogOptions {
+  autoFormat?: boolean;
+}
+
+export async function createBlog(
+  input: BlogInput,
+  options: CreateBlogOptions = {},
+): Promise<Blog> {
+  const row = toRow(input);
+  const body = options.autoFormat ? autoFormat(row.body) : row.body;
+  const formattedRow = body === row.body ? row : { ...row, body };
+
   const rows = await supabaseFetch<any[]>("/rest/v1/blogs", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Prefer: "return=representation" },
-    body: JSON.stringify(toRow(input)),
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify(formattedRow),
   });
+
   return fromRow(rows[0]);
 }
 
 export async function updateBlog(id: string, input: BlogInput): Promise<Blog> {
-  const rows = await supabaseFetch<any[]>(`/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", Prefer: "return=representation" },
-    body: JSON.stringify(toRow(input)),
-  });
+  const rows = await supabaseFetch<any[]>(
+    `/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify(toRow(input)),
+    },
+  );
   return fromRow(rows[0]);
 }
 
 export async function deleteBlog(id: string): Promise<void> {
-  await supabaseFetch(`/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  await supabaseFetch(`/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
-export function getSeriesGroups(items: Blog[]): { title: string; articles: Blog[] }[] {
+export function getSeriesGroups(
+  items: Blog[],
+): { title: string; articles: Blog[] }[] {
   const seriesMap = new Map<string, Blog[]>();
   items
     .filter((a) => a.type === "series" && a.seriesTitle)
@@ -126,5 +186,8 @@ export function getSeriesGroups(items: Blog[]): { title: string; articles: Blog[
       existing.push(a);
       seriesMap.set(a.seriesTitle!, existing);
     });
-  return Array.from(seriesMap.entries()).map(([title, arts]) => ({ title, articles: arts }));
+  return Array.from(seriesMap.entries()).map(([title, arts]) => ({
+    title,
+    articles: arts,
+  }));
 }
