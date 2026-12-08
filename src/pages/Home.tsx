@@ -1,24 +1,20 @@
 import { Link } from "react-router-dom";
 import InsightsEmblem from "@/components/InsightsEmblem";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
-import { getArticlesByType, getSeriesGroups } from "@/data/content";
 import PageMeta from "@/components/PageMeta";
-import { newestFirst } from "@/lib/reading";
 import { useSeriesProgress } from "@/hooks/use-series-progress";
-import { useWritings } from "@/hooks/use-writings";
+import { useHomeWritings } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";
 import banner from "@/assets/alternative-home-banner.jpg";
 import bodhi from "@/assets/bodhi-leaf.png";
 import lotus from "@/assets/lotus.png";
 
 const Home = () => {
-  const { data: writings = [], isLoading, isError, refetch } = useWritings();
-  const articleEntries = newestFirst(
-    getArticlesByType(writings, "article"),
-  ).slice(0, 3);
+  const { data, isLoading, isError, refetch } = useHomeWritings();
+  const articleEntries = data?.articles ?? [];
   const feature = articleEntries[0];
-  const insight = newestFirst(getArticlesByType(writings, "note"))[0];
-  const seriesGroups = getSeriesGroups(writings);
+  const insight = data?.insight ?? null;
+  const seriesGroups = data?.seriesGroups ?? [];
   const { progress } = useSeriesProgress();
 
   return (

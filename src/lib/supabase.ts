@@ -150,11 +150,11 @@ export async function signOut() {
   saveSession(null);
 }
 
-export async function supabaseFetch<T = unknown>(
+async function supabaseRequest(
   path: string,
   options: RequestInit = {},
   retry = true,
-): Promise<T> {
+): Promise<Response> {
   if (!isSupabaseConfigured)
     throw new Error(
       "Supabase is not configured. Copy .env.example to .env.local and add your project values.",
@@ -171,12 +171,46 @@ export async function supabaseFetch<T = unknown>(
 
   if (response.status === 401 && retry && session?.refresh_token) {
     const refreshed = await refreshSession();
-    if (refreshed) return supabaseFetch<T>(path, options, false);
+    if (refreshed) return supabaseRequest(path, options, false);
   }
 
   if (!response.ok) throw new Error(await parseError(response));
+  return response;
+}
+
+export async function supabaseFetch<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<T> {
+  const response = await supabaseRequest(path, options, retry);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+const parseTotalCount = (contentRange: string | null): number => {
+  if (!contentRange) return 0;
+  const slashIndex = contentRange.lastIndexOf("/");
+  if (slashIndex === -1) return 0;
+  const total = Number(contentRange.slice(slashIndex + 1));
+  return Number.isFinite(total) ? total : 0;
+};
+
+export async function supabaseFetchWithCount<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+): Promise<{ data: T; count: number }> {
+  const response = await supabaseRequest(path, {
+    ...options,
+    headers: {
+      Prefer: "count=exact",
+      ...(options.headers ?? {}),
+    },
+  });
+  const count = parseTotalCount(response.headers.get("content-range"));
+  if (response.status === 204) return { data: undefined as T, count };
+  const data = (await response.json()) as T;
+  return { data, count };
 }
 
 export async function uploadBlogImage(file: File): Promise<string> {

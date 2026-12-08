@@ -1,6 +1,10 @@
-import type { Article } from "@/data/content";
+import type { Article, PagedResult } from "@/data/content";
 import { articles as fallbackArticles } from "@/data/content";
-import { supabaseFetch, isSupabaseConfigured } from "@/lib/supabase";
+import {
+  isSupabaseConfigured,
+  supabaseFetch,
+  supabaseFetchWithCount,
+} from "@/lib/supabase";
 import { autoFormat } from "@/lib/text-formatter";
 
 export type BlogStatus = "draft" | "published";
@@ -92,6 +96,76 @@ export async function listAdminBlogs(): Promise<Blog[]> {
   return rows.map(fromRow);
 }
 
+const ADMIN_LIST_COLUMNS =
+  "id,slug,title,excerpt,type,series_title,series_part,series_total_parts,cover_image_url,author_name,status,published_at,created_at,updated_at";
+
+const sanitizePostgrestSearch = (query: string) =>
+  query
+    .trim()
+    .replace(/[,()*%]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export async function listAdminBlogsPage(options: {
+  type: BlogType;
+  page: number;
+  pageSize?: number;
+  search?: string;
+}): Promise<PagedResult<Blog>> {
+  const pageSize = options.pageSize ?? 20;
+  const page = Math.max(1, options.page);
+  const offset = (page - 1) * pageSize;
+
+  const params = new URLSearchParams({
+    select: ADMIN_LIST_COLUMNS,
+    type: `eq.${options.type}`,
+    order: "updated_at.desc",
+    limit: String(pageSize),
+    offset: String(offset),
+  });
+
+  const cleanSearch = options.search ? sanitizePostgrestSearch(options.search) : "";
+  if (cleanSearch) {
+    params.set(
+      "or",
+      `(title.ilike.*${cleanSearch}*,slug.ilike.*${cleanSearch}*,series_title.ilike.*${cleanSearch}*,status.ilike.*${cleanSearch}*)`,
+    );
+  }
+
+  const { data, count } = await supabaseFetchWithCount<any[]>(
+    `/rest/v1/blogs?${params.toString()}`,
+  );
+
+  return {
+    items: (data ?? []).map(fromRow),
+    totalCount: count,
+  };
+}
+
+export async function listAdminBlogCounts(): Promise<Record<BlogType, number>> {
+  const types: BlogType[] = ["article", "note", "series"];
+  const results = await Promise.all(
+    types.map((type) =>
+      supabaseFetchWithCount<Array<{ id: string }>>(
+        `/rest/v1/blogs?select=id&type=eq.${type}&limit=1`,
+      ),
+    ),
+  );
+
+  return {
+    article: results[0].count,
+    note: results[1].count,
+    series: results[2].count,
+  };
+}
+
+export async function listAdminBlogSlugs(): Promise<string[]> {
+  const rows = await supabaseFetch<Array<{ slug: string }>>(
+    "/rest/v1/blogs?select=slug",
+  );
+  return (rows ?? []).map((row) => row.slug).filter(Boolean);
+}
+
 export async function getPublishedBlogBySlug(
   slug: string,
 ): Promise<Blog | undefined> {
@@ -170,6 +244,59 @@ export async function updateBlog(id: string, input: BlogInput): Promise<Blog> {
 
 export async function deleteBlog(id: string): Promise<void> {
   await supabaseFetch(`/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function bulkUpdateBlogStatus(
+  items: Array<Pick<Blog, "id" | "published_at">>,
+  status: BlogStatus,
+): Promise<void> {
+  if (items.length === 0) return;
+
+  const patchIds = async (
+    ids: string[],
+    payload: { status: BlogStatus; published_at?: string | null },
+  ) => {
+    if (ids.length === 0) return;
+    const filter = ids.map((id) => encodeURIComponent(id)).join(",");
+    await supabaseFetch(`/rest/v1/blogs?id=in.(${filter})`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  };
+
+  if (status === "draft") {
+    await patchIds(
+      items.map((item) => item.id),
+      { status: "draft", published_at: null },
+    );
+    return;
+  }
+
+  const withPublishedAt = items
+    .filter((item) => Boolean(item.published_at))
+    .map((item) => item.id);
+  const withoutPublishedAt = items
+    .filter((item) => !item.published_at)
+    .map((item) => item.id);
+
+  await Promise.all([
+    patchIds(withPublishedAt, { status: "published" }),
+    patchIds(withoutPublishedAt, {
+      status: "published",
+      published_at: new Date().toISOString(),
+    }),
+  ]);
+}
+
+export async function bulkDeleteBlogs(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const filter = ids.map((id) => encodeURIComponent(id)).join(",");
+  await supabaseFetch(`/rest/v1/blogs?id=in.(${filter})`, {
     method: "DELETE",
   });
 }

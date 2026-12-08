@@ -63,7 +63,7 @@ const AdminEditor = () => {
     if (!slug) { setError("Please provide a valid slug."); return; }
     setSaving(true); setError(null);
     try {
-      const payload = { ...form, slug, status, published_at: status === "published" ? (form.published_at || todayIso()) : null };
+      const payload = { ...form, slug, excerpt: form.type === "article" ? form.excerpt : "", status, published_at: status === "published" ? (form.published_at || todayIso()) : null };
       const saved = editing && id ? await updateBlog(id, payload) : await createBlog(payload);
       navigate(`/admin/blogs/${saved.id}/edit`, { replace: true });
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save the writing."); }
@@ -118,7 +118,7 @@ const AdminEditor = () => {
           <div className="border border-border bg-card/30 p-6 md:p-8">
             <div className="space-y-2"><Label htmlFor="title">Title</Label><Input id="title" value={form.title} onChange={(e) => { set("title", e.target.value); if (!editing && !form.slug) set("slug", slugify(e.target.value)); }} placeholder="A title for your writing" className="h-12 text-lg" /></div>
             <div className="mt-6 space-y-2"><Label htmlFor="slug">Slug</Label><Input id="slug" value={form.slug} onChange={(e) => set("slug", slugify(e.target.value))} placeholder="my-writing" /><p className="text-xs text-muted-foreground">Public URL: /read/{form.slug || "your-slug"}</p></div>
-            <div className="mt-6 space-y-2"><Label htmlFor="excerpt">Excerpt</Label><Textarea id="excerpt" value={form.excerpt} onChange={(e) => set("excerpt", e.target.value)} rows={3} placeholder="A short introduction shown in listings." /></div>
+            {form.type === "article" && <div className="mt-6 space-y-2"><Label htmlFor="excerpt">Excerpt</Label><Textarea id="excerpt" value={form.excerpt} onChange={(e) => set("excerpt", e.target.value)} rows={3} placeholder="A short introduction shown in listings." /></div>}
           </div>
 
           <div className="border border-border bg-card/30 p-6 md:p-8">

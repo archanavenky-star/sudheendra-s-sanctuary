@@ -3,6 +3,7 @@ import type { Article } from "@/data/content";
 import PageMeta from "@/components/PageMeta";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
 import { Button } from "@/components/ui/button";
+import PagePagination from "@/components/PagePagination";
 
 interface CollectionPageProps {
   title: string;
@@ -12,6 +13,9 @@ interface CollectionPageProps {
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
+  page: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
 }
 
 const CollectionPage = ({
@@ -22,6 +26,9 @@ const CollectionPage = ({
   isLoading = false,
   isError = false,
   onRetry,
+  page,
+  pageCount,
+  onPageChange,
 }: CollectionPageProps) => (
   <>
     <PageMeta title={title} description={description} />
@@ -75,7 +82,7 @@ const CollectionPage = ({
             <FadedCoverBackground article={article} />
             <div className="relative z-10 flex items-baseline gap-4 md:col-span-2">
               <span className="font-heading text-3xl italic text-primary/25">
-                {String(index + 1).padStart(2, "0")}
+                {String((page - 1) * 10 + index + 1).padStart(2, "0")}
               </span>
             </div>
             <article className="relative z-10 mt-5 md:col-span-6 md:col-start-4 md:mt-0">
@@ -97,6 +104,13 @@ const CollectionPage = ({
           </Link>
         ))}
       </div>
+      {!isLoading && !isError && items.length > 0 && (
+        <PagePagination
+          page={page}
+          pageCount={pageCount}
+          onPageChange={onPageChange}
+        />
+      )}
     </div>
   </>
 );

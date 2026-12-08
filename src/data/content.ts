@@ -21,7 +21,7 @@ export interface BlogRow {
   slug: string;
   title: string;
   excerpt: string | null;
-  body: string;
+  body?: string | null;
   type: "article" | "note" | "series";
   series_title: string | null;
   series_part: number | null;
@@ -32,6 +32,44 @@ export interface BlogRow {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  totalCount: number;
+}
+
+export interface SeriesGroup {
+  title: string;
+  articles: Article[];
+}
+
+export interface InsightBlock {
+  id: string;
+  body: string;
+  position: number;
+}
+
+export interface NotesBatchResult {
+  rows: Array<{ slug: string; body: string }>;
+  totalRows: number;
+}
+
+export interface InsightsPageResponse extends PagedResult<InsightBlock> {
+  pageNumber: number;
+}
+
+export interface WritingMeta {
+  id: string;
+  slug: string;
+  title: string;
+  type: Article["type"];
+}
+
+export interface HomeWritingsData {
+  articles: Article[];
+  insight: Article | null;
+  seriesGroups: SeriesGroup[];
 }
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
@@ -56,7 +94,7 @@ export function mapBlogRowToArticle(row: BlogRow): Article {
     excerpt: row.excerpt ?? "",
     date: formatDisplayDate(published_at),
     published_at,
-    body: row.body,
+    body: row.body ?? "",
     type: row.type,
     seriesTitle: row.series_title ?? undefined,
     seriesPart: row.series_part ?? undefined,
@@ -85,6 +123,307 @@ export async function fetchPublishedArticles(): Promise<Article[]> {
   }
 
   return ((data as BlogRow[] | null) ?? []).map(mapBlogRowToArticle);
+}
+
+export async function fetchPublishedWritingMeta(
+  slug: string,
+): Promise<WritingMeta | null> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const { data, error } = await supabase
+    .from("blogs")
+    .select("id, slug, title, type")
+    .eq("status", "published")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data as WritingMeta | null) ?? null;
+}
+
+export async function fetchPublishedArticlesPage(
+  type: Article["type"],
+  pageNumber: number,
+  pageSize = 10,
+): Promise<PagedResult<Article>> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const start = (pageNumber - 1) * pageSize;
+  const { data, error, count } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+      { count: "exact" },
+    )
+    .eq("status", "published")
+    .eq("type", type)
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(start, start + pageSize - 1);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return {
+    items: ((data as BlogRow[] | null) ?? []).map(mapBlogRowToArticle),
+    totalCount: count ?? 0,
+  };
+}
+
+export async function fetchPublishedSeriesPage(
+  pageNumber: number,
+  pageSize = 10,
+): Promise<PagedResult<SeriesGroup>> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const { data: metaRows, error: metaError } = await supabase
+    .from("blogs")
+    .select("series_title")
+    .eq("status", "published")
+    .eq("type", "series")
+    .not("series_title", "is", null)
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
+
+  if (metaError) {
+    throw new Error(metaError.message);
+  }
+
+  const orderedTitles: string[] = [];
+  const seenTitles = new Set<string>();
+  for (const row of (metaRows as Array<{
+    series_title: string | null;
+  }> | null) ?? []) {
+    const title = row.series_title;
+    if (!title || seenTitles.has(title)) continue;
+    seenTitles.add(title);
+    orderedTitles.push(title);
+  }
+
+  const totalCount = orderedTitles.length;
+  const start = (pageNumber - 1) * pageSize;
+  const pageTitles = orderedTitles.slice(start, start + pageSize);
+
+  if (pageTitles.length === 0) {
+    return { items: [], totalCount };
+  }
+
+  const { data, error } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+    )
+    .eq("status", "published")
+    .eq("type", "series")
+    .in("series_title", pageTitles)
+    .order("series_part", { ascending: true });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const articles = ((data as BlogRow[] | null) ?? []).map(mapBlogRowToArticle);
+  const groupsByTitle = new Map<string, Article[]>();
+  for (const title of pageTitles) {
+    groupsByTitle.set(title, []);
+  }
+  for (const article of articles) {
+    if (!article.seriesTitle) continue;
+    groupsByTitle.get(article.seriesTitle)?.push(article);
+  }
+
+  return {
+    items: pageTitles.map((title) => ({
+      title,
+      articles: (groupsByTitle.get(title) ?? []).sort(
+        (a, b) => (a.seriesPart ?? 0) - (b.seriesPart ?? 0),
+      ),
+    })),
+    totalCount,
+  };
+}
+
+export async function fetchPublishedNotesBatch(
+  batchIndex: number,
+  batchSize = 10,
+): Promise<NotesBatchResult> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const start = batchIndex * batchSize;
+  const { data, error, count } = await supabase
+    .from("blogs")
+    .select("slug, body", { count: "exact" })
+    .eq("status", "published")
+    .eq("type", "note")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(start, start + batchSize - 1);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return {
+    rows: (
+      (data as Array<{ slug: string; body: string | null }> | null) ?? []
+    ).map((row) => ({
+      slug: row.slug,
+      body: row.body ?? "",
+    })),
+    totalRows: count ?? 0,
+  };
+}
+
+function appendNoteRowBlocks(
+  target: InsightBlock[],
+  row: { slug: string; body: string },
+) {
+  row.body.split("\n\n").forEach((rawPart, paragraphIndex) => {
+    const cleaned = rawPart.trim().replace(/^>\s*/, "");
+    if (!cleaned) return;
+    target.push({
+      id: `${row.slug}-${paragraphIndex + 1}`,
+      body: cleaned,
+      position: target.length + 1,
+    });
+  });
+}
+
+export async function fetchPublishedInsightsPage(
+  pageNumber: number,
+  pageSize = 10,
+  insightId?: string,
+  loadBatch: (
+    batchIndex: number,
+    batchSize: number,
+  ) => Promise<NotesBatchResult> = fetchPublishedNotesBatch,
+): Promise<InsightsPageResponse> {
+  const blocks: InsightBlock[] = [];
+  let batchIndex = 0;
+  let loadedRows = 0;
+  let totalRows = 0;
+  let matchedIndex = -1;
+
+  while (true) {
+    const batch = await loadBatch(batchIndex, pageSize);
+    totalRows = batch.totalRows;
+    loadedRows += batch.rows.length;
+
+    for (const row of batch.rows) {
+      appendNoteRowBlocks(blocks, row);
+    }
+
+    if (insightId && matchedIndex === -1) {
+      matchedIndex = blocks.findIndex((block) => block.id === insightId);
+    }
+
+    const reachedEnd = batch.rows.length === 0 || loadedRows >= totalRows;
+    const neededEnd =
+      matchedIndex >= 0
+        ? (Math.floor(matchedIndex / pageSize) + 1) * pageSize
+        : pageNumber * pageSize;
+
+    const haveTargetBlock = !insightId || matchedIndex >= 0;
+    if (reachedEnd || (haveTargetBlock && blocks.length >= neededEnd)) {
+      break;
+    }
+
+    batchIndex += 1;
+  }
+
+  const remainingRows = Math.max(0, totalRows - loadedRows);
+  const totalCount =
+    remainingRows > 0 ? blocks.length + remainingRows : blocks.length;
+  const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+  const resolvedPage =
+    matchedIndex >= 0
+      ? Math.floor(matchedIndex / pageSize) + 1
+      : Math.max(1, Math.min(pageNumber, pageCount));
+
+  const start = (resolvedPage - 1) * pageSize;
+  return {
+    items: blocks.slice(start, start + pageSize),
+    totalCount,
+    pageNumber: resolvedPage,
+  };
+}
+
+export async function fetchRandomPublishedInsight(): Promise<Article | null> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const { count, error: countError } = await supabase
+    .from("blogs")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "published")
+    .eq("type", "note");
+
+  if (countError) {
+    throw new Error(countError.message);
+  }
+
+  if (!count || count <= 0) {
+    return null;
+  }
+
+  const randomIndex = Math.floor(Math.random() * count);
+  const { data, error } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+    )
+    .eq("status", "published")
+    .eq("type", "note")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(randomIndex, randomIndex);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const row = (data as BlogRow[] | null)?.[0];
+  if (!row) return null;
+
+  const article = mapBlogRowToArticle(row);
+  if (!article.excerpt && article.body) {
+    const firstBlock = article.body
+      .split("\n\n")
+      .map((part) => part.trim().replace(/^>\s*/, ""))
+      .find(Boolean);
+    if (firstBlock) {
+      article.excerpt = firstBlock;
+    }
+  }
+
+  return article;
+}
+
+export async function fetchHomeWritings(): Promise<HomeWritingsData> {
+  const [articlesPage, insight, seriesPage] = await Promise.all([
+    fetchPublishedArticlesPage("article", 1, 3),
+    fetchRandomPublishedInsight(),
+    fetchPublishedSeriesPage(1, 5),
+  ]);
+
+  return {
+    articles: articlesPage.items,
+    insight,
+    seriesGroups: seriesPage.items.slice(0, 5),
+  };
 }
 
 export function getArticlesByType(
@@ -174,6 +513,7 @@ This is how ‘Unblockedness’, the blessing of Gaṇapati, works for you. Ga�
 Ask Gaṇapati to take you to that space that already is in perfect order; it’s easier for him to do that. Seek his blessings to nudge you out of the grip of certainty. He waits patiently, with infinite understanding, but his direction is set.
 
 ॐ गं गणपतये नमः ।।`,
+    publishedAt: "",
   },
   {
     id: "2",
@@ -207,6 +547,7 @@ When you release the need for a particular outcome, something remarkable happens
 Today, notice one place where you are resisting what is. Not a grand resistance — perhaps just a subtle tension, a wish that this moment were different. And then, gently, let it be as it is. Not forever. Just for now.
 
 You may find that in that letting go, something loosens. Something breathes. And like water, you begin to find your level.`,
+    publishedAt: "",
   },
   {
     id: "3",
@@ -232,6 +573,7 @@ To understand the world, then, is also to understand the lens through which it i
 Can we look before naming? Can we listen before preparing a reply? In that brief openness, the familiar world becomes new. What seemed fixed reveals itself as a living relationship between awareness and appearance.
 
 The invitation is not to withdraw from life, but to meet it more intimately. When the division between inner and outer softens, care is no longer an ideal. It becomes the natural movement of seeing that nothing is truly apart.`,
+    publishedAt: "",
   },
   {
     id: "4",
@@ -248,6 +590,7 @@ Notice: right now, as you read this, you are here. The mind may wander to what h
 > This is the great paradox: we search everywhere for what we already are.
 
 The practice is absurdly simple, which is why we overlook it. Stop. Breathe. Notice that you are noticing. That is all. That is everything.`,
+    publishedAt: "",
   },
   {
     id: "5",
@@ -269,6 +612,7 @@ Each label, a thread. And over time, the threads became a garment so familiar yo
 This question is not meant to frighten. It is meant to free. Beneath every name, every role, every memory — there is something unnamed, unborn, and utterly at peace.
 
 You do not need to discard your name. Simply hold it lightly. Like a leaf on an open palm, not a stone in a clenched fist.`,
+    publishedAt: "",
   },
   {
     id: "6",
@@ -302,6 +646,7 @@ Thoughts change. Moods change. The body ages. But the awareness in which all of 
 For the rest of today, see if you can notice awareness itself — not what you are aware of, but the fact that you are aware. This simple shift in attention is the beginning of everything.
 
 In Part II, we will explore why awareness is often overlooked, and what happens when we begin to rest in it.`,
+    publishedAt: "",
   },
   {
     id: "7",
@@ -340,6 +685,7 @@ To rest in awareness is not to stop thinking. It is to notice that you are aware
 This takes no effort. In fact, effort obscures it. It is what is left when all effort ceases.
 
 In Part III, we will explore how living from awareness transforms our relationship with the world.`,
+    publishedAt: "",
   },
   {
     id: "8",
@@ -376,5 +722,6 @@ There is no final state to achieve. Awareness is not a summit to reach but a gro
 This is the end of the series, but it is not a conclusion. It is an ongoing invitation: to meet each moment freshly, to hold your experience lightly, and to remember — again and again — that you are not what you see. You are the seeing.
 
 And that is enough. That has always been enough.`,
+    publishedAt: "",
   },
 ];

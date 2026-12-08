@@ -1,12 +1,40 @@
+import { useCallback, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import bodhi from "@/assets/bodhi-leaf.png";
-import { getArticlesByType } from "@/data/content";
-import { useWritings } from "@/hooks/use-writings";
-import { newestFirst } from "@/lib/reading";
+import { PAGE_SIZE, usePagedArticles } from "@/hooks/use-writings";
 import CollectionPage from "@/components/CollectionPage";
 
 const Articles = () => {
-  const { data: writings = [], isLoading, isError, refetch } = useWritings();
-  const items = newestFirst(getArticlesByType(writings, "article"));
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const { data, isLoading, isError, refetch } = usePagedArticles(
+    "article",
+    page,
+  );
+  const items = data?.items ?? [];
+  const pageCount = Math.max(1, Math.ceil((data?.totalCount ?? 0) / PAGE_SIZE));
+
+  const changePage = useCallback(
+    (nextPage: number) => {
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        if (nextPage === 1) next.delete("page");
+        else next.set("page", String(nextPage));
+        return next;
+      });
+      const behavior: ScrollBehavior = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches
+        ? "auto"
+        : "smooth";
+      window.scrollTo({ top: 0, left: 0, behavior });
+    },
+    [setSearchParams],
+  );
+
+  useEffect(() => {
+    if (!isLoading && page > pageCount) changePage(pageCount);
+  }, [changePage, isLoading, page, pageCount]);
 
   return (
     <CollectionPage
@@ -17,6 +45,9 @@ const Articles = () => {
       isLoading={isLoading}
       isError={isError}
       onRetry={() => void refetch()}
+      page={page}
+      pageCount={pageCount}
+      onPageChange={changePage}
     />
   );
 };

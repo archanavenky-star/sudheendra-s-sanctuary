@@ -4,19 +4,11 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Notes from "@/pages/Notes";
 import * as writingsHook from "@/hooks/use-writings";
-import type { Article } from "@/data/content";
+import type { InsightBlock } from "@/data/content";
 
-const sampleNotes: Article[] = [
-  {
-    id: "1",
-    slug: "on-presence",
-    title: "On Presence",
-    excerpt: "You are this.",
-    date: "15 January 2026",
-    published_at: "2026-01-14T18:30:00+00:00",
-    body: "First insight paragraph.\n\nSecond insight paragraph.",
-    type: "note",
-  },
+const sampleBlocks: InsightBlock[] = [
+  { id: "on-presence-1", body: "First insight paragraph.", position: 1 },
+  { id: "on-presence-2", body: "Second insight paragraph.", position: 2 },
 ];
 
 describe("scroll to top behavior", () => {
@@ -27,12 +19,16 @@ describe("scroll to top behavior", () => {
   });
 
   it("scrolls to top on desktop when selecting or stepping through insights", () => {
-    vi.spyOn(writingsHook, "useWritings").mockReturnValue({
-      data: sampleNotes,
+    vi.spyOn(writingsHook, "usePagedInsights").mockReturnValue({
+      data: {
+        items: sampleBlocks,
+        totalCount: 2,
+        pageNumber: 1,
+      },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
-    } as unknown as ReturnType<typeof writingsHook.useWritings>);
+    } as unknown as ReturnType<typeof writingsHook.usePagedInsights>);
 
     const queryClient = new QueryClient();
     render(

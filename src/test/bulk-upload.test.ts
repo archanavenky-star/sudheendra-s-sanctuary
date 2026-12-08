@@ -6,6 +6,7 @@ import {
   isTxtFile,
   makeUniqueSlug,
   parseTxtToBlogInput,
+  parseTxtToBlogInputs,
   titleFromFilename,
 } from "@/lib/bulk-upload";
 
@@ -135,5 +136,101 @@ describe("bulk upload parsing and draft creation", () => {
       "start:3",
       "ok:3",
     ]);
+  });
+
+  it("splits a multi-insight note file separated by blank lines into separate rows", () => {
+    const usedSlugs = new Set<string>();
+    const results = parseTxtToBlogInputs(
+      "quiet-fragments.txt",
+      "# Quiet Fragments\n\nPresence is what remains when seeking stops.\n\nThe observer and the observed are not two.\n\n> Hold your name lightly.",
+      { type: "note", usedSlugs },
+    );
+
+    expect(results).toHaveLength(3);
+    expect(results.map((r) => r.body)).toEqual([
+      "Presence is what remains when seeking stops.",
+      "The observer and the observed are not two.",
+      "> Hold your name lightly.",
+    ]);
+    expect(results.map((r) => r.excerpt)).toEqual(["", "", ""]);
+    expect(new Set(results.map((r) => r.slug)).size).toBe(3);
+    expect(results.every((r) => r.type === "note" && r.status === "draft")).toBe(true);
+  });
+
+  it("splits multi-insight files by --- dividers or multiple H1 headings, while keeping articles single", () => {
+    const hrResults = parseTxtToBlogInputs(
+      "separated.txt",
+      "First paragraph of insight one.\n\nSecond paragraph of insight one.\n---\nInsight two stands alone.",
+      { type: "note", usedSlugs: new Set() },
+    );
+    expect(hrResults).toHaveLength(2);
+    expect(hrResults[0].body).toBe(
+      "First paragraph of insight one.\n\nSecond paragraph of insight one.",
+    );
+    expect(hrResults[1].body).toBe("Insight two stands alone.");
+
+    const h1Results = parseTxtToBlogInputs(
+      "headed.txt",
+      "# First Insight\nBody one.\n\n# Second Insight\nBody two.",
+      { type: "note", usedSlugs: new Set() },
+    );
+    expect(h1Results).toHaveLength(2);
+    expect(h1Results[0]).toMatchObject({ title: "First Insight", slug: "first-insight", body: "Body one." });
+    expect(h1Results[1]).toMatchObject({ title: "Second Insight", slug: "second-insight", body: "Body two." });
+
+    const articleResults = parseTxtToBlogInputs(
+      "essay.txt",
+      "Paragraph one.\n\nParagraph two.",
+      { type: "article", usedSlugs: new Set() },
+    );
+    expect(articleResults).toHaveLength(1);
+    expect(articleResults[0].body).toBe("Paragraph one.\n\nParagraph two.");
+  });
+
+  it("extracts a leading Excerpt: block into excerpt without including it in body", () => {
+    const parsed = parseTxtToBlogInput(
+      "saving-water.txt",
+      "Excerpt: Water conservation combines household habits with community infrastructure.\n\nSaving Water at Home and in the Community\nWater conservation combines efficient equipment.",
+      { type: "article", usedSlugs: new Set() },
+    );
+
+    expect(parsed.excerpt).toBe(
+      "Water conservation combines household habits with community infrastructure.",
+    );
+    expect(parsed.body).toBe(
+      "Saving Water at Home and in the Community\nWater conservation combines efficient equipment.",
+    );
+    expect(parsed.body).not.toContain("Excerpt:");
+  });
+
+  it("extracts an Excerpt: block that follows a leading H1 title", () => {
+    const parsed = parseTxtToBlogInput(
+      "water.txt",
+      "# Saving Water\n\nExcerpt: Practical steps for\ncommunity conservation.\n\nBody begins here.",
+      { type: "article", usedSlugs: new Set() },
+    );
+
+    expect(parsed.title).toBe("Saving Water");
+    expect(parsed.slug).toBe("saving-water");
+    expect(parsed.excerpt).toBe("Practical steps for community conservation.");
+    expect(parsed.body).toBe("Body begins here.");
+  });
+
+  it("keeps excerpt empty for non-article types (note and series)", () => {
+    const note = parseTxtToBlogInput(
+      "note.txt",
+      "Excerpt: Should stay out of excerpt for notes.\n\nA brief insight.",
+      { type: "note", usedSlugs: new Set() },
+    );
+    expect(note.excerpt).toBe("");
+    expect(note.body).toContain("A brief insight.");
+
+    const series = parseTxtToBlogInput(
+      "series-part-1.txt",
+      "# Part One\n\nSeries body text.",
+      { type: "series", seriesTitle: "Awareness", usedSlugs: new Set() },
+    );
+    expect(series.excerpt).toBe("");
+    expect(series.body).toBe("Series body text.");
   });
 });

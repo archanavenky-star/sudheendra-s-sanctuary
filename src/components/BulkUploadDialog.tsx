@@ -1,6 +1,7 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { AlertCircle, CheckCircle2, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,14 +21,22 @@ import {
   bulkCreateDrafts,
   isTxtFile,
   makeUniqueSlug,
-  parseTxtToBlogInput,
+  parseTxtToBlogInputs,
 } from "@/lib/bulk-upload";
+
+const SAMPLE_FILES: Array<{ type: BlogType; label: string; filename: string; href: string }> = [
+  { type: "article", label: "Article sample", filename: "sample-article.txt", href: "/samples/sample-article.txt" },
+  { type: "note", label: "Insight sample", filename: "sample-insights.txt", href: "/samples/sample-insights.txt" },
+  { type: "series", label: "Series sample", filename: "sample-series.txt", href: "/samples/sample-series.txt" },
+];
 
 type QueueStatus = "ready" | "processing" | "saved" | "error";
 
 interface QueueItem {
   id: string;
   filename: string;
+  sourceFilename?: string;
+  rawText?: string;
   input: BlogInput;
   slugEdited: boolean;
   status: QueueStatus;
@@ -56,6 +65,8 @@ const BulkUploadDialog = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const dragDepthRef = useRef(0);
+  const addFilesRef = useRef<(fileList: FileList | File[]) => Promise<void>>(async () => {});
 
   const buildUsedSlugs = (extraItems: QueueItem[] = items) =>
     new Set([
@@ -80,18 +91,25 @@ const BulkUploadDialog = ({
 
       try {
         const text = await file.text();
-        const parsed = parseTxtToBlogInput(file.name, text, {
+        const parsedList = parseTxtToBlogInputs(file.name, text, {
           type: defaultType,
           authorName,
           seriesTitle,
           usedSlugs,
         });
-        added.push({
-          id: crypto.randomUUID(),
-          filename: file.name,
-          input: parsed,
-          slugEdited: false,
-          status: "ready",
+        parsedList.forEach((parsed, index) => {
+          added.push({
+            id: crypto.randomUUID(),
+            filename:
+              parsedList.length > 1
+                ? `${file.name} · Insight ${index + 1} of ${parsedList.length}`
+                : file.name,
+            sourceFilename: file.name,
+            rawText: parsedList.length === 1 ? text : undefined,
+            input: parsed,
+            slugEdited: false,
+            status: "ready",
+          });
         });
       } catch {
         skippedEmpty.push(file.name);
@@ -111,6 +129,66 @@ const BulkUploadDialog = ({
     }
     setNotice(messages.length > 0 ? messages.join(" · ") : null);
   };
+
+  addFilesRef.current = addFiles;
+
+  useEffect(() => {
+    if (!open) {
+      dragDepthRef.current = 0;
+      setIsDragging(false);
+      return;
+    }
+
+    const hasFiles = (event: DragEvent) =>
+      Array.from(event.dataTransfer?.types ?? []).includes("Files");
+
+    const onDragEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepthRef.current += 1;
+      if (!uploading) setIsDragging(true);
+    };
+
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = uploading ? "none" : "copy";
+      }
+      if (!uploading) setIsDragging(true);
+    };
+
+    const onDragLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setIsDragging(false);
+      }
+    };
+
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDragging(false);
+      if (!uploading && event.dataTransfer?.files?.length) {
+        void addFilesRef.current(event.dataTransfer.files);
+      }
+    };
+
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [open, uploading]);
 
   const applySeriesOrdering = (
     list: QueueItem[],
@@ -140,28 +218,66 @@ const BulkUploadDialog = ({
     });
   };
 
+  const expandItemToType = (
+    item: QueueItem,
+    nextType: BlogType,
+    usedSlugs: Set<string>,
+  ): QueueItem[] => {
+    if (item.status === "saved") return [item];
+
+    if (item.rawText && item.sourceFilename) {
+      const parsedList = parseTxtToBlogInputs(item.sourceFilename, item.rawText, {
+        type: nextType,
+        authorName: item.input.authorName || authorName,
+        seriesTitle,
+        usedSlugs,
+      });
+      if (parsedList.length > 1) {
+        return parsedList.map((parsed, index) => ({
+          id: index === 0 ? item.id : crypto.randomUUID(),
+          filename: `${item.sourceFilename} · Insight ${index + 1} of ${parsedList.length}`,
+          sourceFilename: item.sourceFilename,
+          input: parsed,
+          slugEdited: false,
+          status: "ready",
+        }));
+      }
+      if (parsedList.length === 1) {
+        return [
+          {
+            ...item,
+            slugEdited: false,
+            input: parsedList[0],
+          },
+        ];
+      }
+    }
+
+    return [
+      {
+        ...item,
+        input: {
+          ...item.input,
+          type: nextType,
+          excerpt: nextType === "article" ? item.input.excerpt : "",
+          seriesTitle: nextType === "series" ? seriesTitle.trim() || undefined : undefined,
+          seriesPart: nextType === "series" ? item.input.seriesPart : undefined,
+          seriesTotalParts: nextType === "series" ? item.input.seriesTotalParts : undefined,
+        },
+      },
+    ];
+  };
+
   const handleDefaultTypeChange = (value: BlogType) => {
     setDefaultType(value);
-    setItems((prev) =>
-      applySeriesOrdering(
-        prev.map((item) =>
-          item.status === "saved"
-            ? item
-            : {
-                ...item,
-                input: {
-                  ...item.input,
-                  type: value,
-                  seriesTitle: value === "series" ? seriesTitle.trim() || undefined : undefined,
-                  seriesPart: value === "series" ? item.input.seriesPart : undefined,
-                  seriesTotalParts: value === "series" ? item.input.seriesTotalParts : undefined,
-                },
-              },
-        ),
-        value,
-        seriesTitle,
-      ),
-    );
+    setItems((prev) => {
+      const usedSlugs = new Set([
+        ...existingSlugs,
+        ...prev.filter((item) => item.status === "saved").map((item) => item.input.slug),
+      ]);
+      const expanded = prev.flatMap((item) => expandItemToType(item, value, usedSlugs));
+      return applySeriesOrdering(expanded, value, seriesTitle);
+    });
   };
 
   const handleAuthorChange = (value: string) => {
@@ -201,15 +317,18 @@ const BulkUploadDialog = ({
     );
   };
 
-  const removeItem = (id: string) => {
-    setItems((prev) => applySeriesOrdering(prev.filter((item) => item.id !== id), defaultType, seriesTitle));
+  const changeItemType = (id: string, value: BlogType) => {
+    setItems((prev) => {
+      const usedSlugs = buildUsedSlugs(prev.filter((item) => item.id !== id));
+      const next = prev.flatMap((item) =>
+        item.id === id ? expandItemToType(item, value, usedSlugs) : [item],
+      );
+      return applySeriesOrdering(next, defaultType, seriesTitle);
+    });
   };
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setIsDragging(false);
-    if (uploading) return;
-    void addFiles(event.dataTransfer.files);
+  const removeItem = (id: string) => {
+    setItems((prev) => applySeriesOrdering(prev.filter((item) => item.id !== id), defaultType, seriesTitle));
   };
 
   const pendingItems = items.filter((item) => item.status === "ready" || item.status === "error");
@@ -281,12 +400,34 @@ const BulkUploadDialog = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <>
+      {open &&
+        isDragging &&
+        !uploading &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-6 backdrop-blur-[2px]"
+          >
+            <div className="flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary/5 text-center shadow-2xl">
+              <Upload className="h-10 w-10 text-primary" />
+              <p className="mt-4 font-heading text-3xl text-primary">
+                Drop <code>.txt</code> files anywhere
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Release to queue your files as drafts
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )}
+      <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="flex max-h-[88vh] max-w-3xl flex-col gap-5 overflow-hidden p-6">
         <DialogHeader>
           <DialogTitle className="font-heading text-3xl text-primary">Bulk upload drafts</DialogTitle>
           <DialogDescription>
-            Select multiple <code>.txt</code> files. Each file is formatted and saved to Supabase as a draft.
+            Select multiple <code>.txt</code> files. Each file (or each insight inside a multi-insight file) is formatted and saved to Supabase as a draft.
           </DialogDescription>
         </DialogHeader>
 
@@ -349,23 +490,31 @@ const BulkUploadDialog = ({
               fileInputRef.current?.click();
             }
           }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!uploading) setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
           className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-6 py-7 text-center transition-colors ${
             isDragging ? "border-primary bg-primary/5" : "border-border bg-muted/20 hover:border-primary/50"
           } ${uploading ? "pointer-events-none opacity-60" : ""}`}
         >
           <Upload className="h-6 w-6 text-primary/70" />
           <p className="mt-2 text-sm font-medium text-foreground">
-            Drop <code>.txt</code> files here, or click to browse
+            Drop <code>.txt</code> files anywhere on the page, or click here to browse
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Titles are read from a leading <code># Heading</code> or the filename. All items are saved as drafts.
+            Titles are read from a leading <code># Heading</code> (followed by optional <code>Excerpt:</code> for articles) or the filename. All items are saved as drafts.
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Download a sample <code>.txt</code> template:</span>
+          <div className="flex flex-wrap gap-2">
+            {SAMPLE_FILES.map((sample) => (
+              <Button key={sample.type} type="button" variant="outline" size="sm" className="h-7 px-2.5 text-xs" asChild>
+                <a href={sample.href} download={sample.filename}>
+                  <Download className="mr-1.5 h-3 w-3" />
+                  {sample.label}
+                </a>
+              </Button>
+            ))}
+          </div>
         </div>
 
         {notice && (
@@ -468,7 +617,7 @@ const BulkUploadDialog = ({
                       <Select
                         value={item.input.type}
                         disabled={locked}
-                        onValueChange={(value) => updateItem(item.id, { type: value as BlogType })}
+                        onValueChange={(value) => changeItemType(item.id, value as BlogType)}
                       >
                         <SelectTrigger aria-label={`Type for ${item.filename}`}>
                           <SelectValue />
@@ -513,7 +662,8 @@ const BulkUploadDialog = ({
           </Button>
         </DialogFooter>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+    </>
   );
 };
 

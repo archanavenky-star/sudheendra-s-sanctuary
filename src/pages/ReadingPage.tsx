@@ -155,7 +155,7 @@ const ReadingPage = () => {
 
   return (
     <>
-      <PageMeta title={article.title} description={article.excerpt} />
+      <PageMeta title={article.title} description={article.excerpt || article.body.slice(0, 155)} />
       <ReadingProgress />
       <ReaderWatermark type={article.type} />
       <article className="relative z-10 mx-auto max-w-[1440px] px-6 md:px-12 xl:px-20">

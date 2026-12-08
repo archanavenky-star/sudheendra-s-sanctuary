@@ -76,6 +76,123 @@ export function makeUniqueSlug(base: string, usedSlugs: Set<string>): string {
   }
 }
 
+function deriveInsightTitle(body: string, fallback: string): string {
+  const plain = deriveExcerpt(body, 64);
+  return plain || fallback;
+}
+
+function splitInsightSections(normalized: string): Array<{ title?: string; body: string }> {
+  const hasHorizontalRule = /^\s*(?:---|\*\*\*|___)\s*$/m.test(normalized);
+  if (hasHorizontalRule) {
+    return normalized
+      .split(/^\s*(?:---|\*\*\*|___)\s*$/m)
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+      .map((chunk) => {
+        const lines = chunk.split("\n");
+        const h1 = lines[0].trim().match(/^#\s+(.+)$/);
+        const rest = lines.slice(1).join("\n").trim();
+        if (h1 && rest) {
+          return { title: h1[1].trim(), body: rest };
+        }
+        return { body: chunk };
+      });
+  }
+
+  const h1Count = (normalized.match(/^#\s+.+$/gm) ?? []).length;
+  if (h1Count > 1) {
+    return normalized
+      .split(/(?=^#\s+.+$)/m)
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+      .map((chunk) => {
+        const lines = chunk.split("\n");
+        const h1 = lines[0].trim().match(/^#\s+(.+)$/);
+        const rest = lines.slice(1).join("\n").trim();
+        if (h1 && rest) {
+          return { title: h1[1].trim(), body: rest };
+        }
+        return { body: chunk };
+      });
+  }
+
+  const lines = normalized.split("\n");
+  const firstLine = lines[0].trim();
+  const h1Match = firstLine.match(/^#\s+(.+)$/);
+  const remainder = lines.slice(1).join("\n").trim();
+  const content = h1Match && remainder ? remainder : normalized;
+  const paragraphs = content
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+
+  if (paragraphs.length <= 1 && h1Match && remainder) {
+    return [{ title: h1Match[1].trim(), body: content }];
+  }
+
+  return paragraphs.map((paragraph) => ({ body: paragraph }));
+}
+
+export function parseTxtToBlogInputs(
+  filename: string,
+  rawText: string,
+  options: ParseTxtOptions,
+): BlogInput[] {
+  if (options.type !== "note") {
+    return [parseTxtToBlogInput(filename, rawText, options)];
+  }
+
+  const normalized = rawText.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+  if (!normalized) {
+    throw new Error("File is empty.");
+  }
+
+  const sections = splitInsightSections(normalized);
+  if (sections.length <= 1) {
+    return [parseTxtToBlogInput(filename, rawText, options)];
+  }
+
+  const baseTitle = titleFromFilename(filename);
+  const baseSlug = slugify(baseTitle) || "insight";
+  const authorName = options.authorName?.trim() || "Sudheendra Chaitanya";
+
+  return sections.map((section, index) => {
+    const title = section.title || deriveInsightTitle(section.body, `${baseTitle} ${index + 1}`);
+    const slugSeed = slugify(title) ? title : `${baseSlug}-${index + 1}`;
+    const slug = makeUniqueSlug(slugSeed, options.usedSlugs);
+
+    return {
+      slug,
+      title,
+      excerpt: "",
+      body: section.body,
+      type: "note",
+      authorName,
+      status: "draft",
+      published_at: null,
+    };
+  });
+}
+
+function extractLeadingExcerpt(text: string): {
+  excerpt?: string;
+  remaining: string;
+} {
+  const blocks = text.split(/\n\s*\n/);
+  const firstBlock = blocks[0]?.trim() ?? "";
+
+  const firstBlockMatch = firstBlock.match(/^excerpt:\s*([\s\S]*)$/i);
+  if (firstBlockMatch) {
+    const remaining = blocks.slice(1).join("\n\n").trim();
+    const extracted = firstBlockMatch[1].replace(/\s+/g, " ").trim();
+    if (remaining && extracted) {
+      return { excerpt: extracted, remaining };
+    }
+  }
+
+  return { remaining: text };
+}
+
 export function parseTxtToBlogInput(
   filename: string,
   rawText: string,
@@ -92,9 +209,14 @@ export function parseTxtToBlogInput(
   const remainder = lines.slice(1).join("\n").trim();
 
   const title = h1Match && remainder ? h1Match[1].trim() : titleFromFilename(filename);
-  const body = h1Match && remainder ? remainder : normalized;
+  const contentAfterTitle = h1Match && remainder ? remainder : normalized;
+
+  const isArticle = options.type === "article";
+  const { excerpt: explicitExcerpt, remaining: body } = isArticle
+    ? extractLeadingExcerpt(contentAfterTitle)
+    : { remaining: contentAfterTitle };
   const slug = makeUniqueSlug(title, options.usedSlugs);
-  const excerpt = deriveExcerpt(body);
+  const excerpt = isArticle ? explicitExcerpt || deriveExcerpt(body) : "";
 
   return {
     slug,

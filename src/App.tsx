@@ -1,14 +1,10 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import SplashPage from "@/components/SplashPage";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import Articles from "./pages/Articles";
 import Notes from "./pages/Notes";
@@ -23,8 +19,6 @@ import AdminGuard from "./components/AdminGuard";
 import { AdminAuthProvider } from "./hooks/use-admin-auth";
 import ScrollReveal from "@/components/ScrollReveal";
 import SiteLayout from "./components/SiteLayout";
-import { fetchPublishedArticles } from "@/data/content";
-import { WRITINGS_QUERY_KEY, WRITINGS_STALE_TIME } from "@/hooks/use-writings";
 
 const queryClient = new QueryClient();
 
@@ -46,7 +40,6 @@ const ScrollToTop = () => {
 
 const AppRoutes = () => {
   const location = useLocation();
-  const client = useQueryClient();
   const shouldReduceMotion = useReducedMotion();
   const [hasEntered, setHasEntered] = useState(() => {
     try {
@@ -69,14 +62,6 @@ const AppRoutes = () => {
       root.classList.remove("admin-route");
     };
   }, [isAdminRoute]);
-  useEffect(() => {
-    void client.prefetchQuery({
-      queryKey: WRITINGS_QUERY_KEY,
-      queryFn: fetchPublishedArticles,
-      staleTime: WRITINGS_STALE_TIME,
-    });
-  }, [client]);
-
   const enterSite = () => {
     if (hasEntered) return;
 

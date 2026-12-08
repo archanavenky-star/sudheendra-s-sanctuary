@@ -4,8 +4,7 @@ import logo from "@/assets/iatw-logo.svg";
 import authorPhoto from "@/assets/author-bio.jpg";
 import HimalayanFooter from "@/components/HimalayanFooter";
 import { Button } from "@/components/ui/button";
-import { getArticleBySlug } from "@/data/content";
-import { useWritings } from "@/hooks/use-writings";
+import { usePublishedBlog } from "@/hooks/use-blogs";
 import ShareWriting from "@/components/ShareWriting";
 import WritingSearch from "@/components/WritingSearch";
 import {
@@ -34,10 +33,12 @@ const SiteLayout = ({
   onOpenSplash?: () => void;
 }) => {
   const location = useLocation();
-  const { data: writings = [] } = useWritings();
   const isReadingPage = location.pathname.startsWith("/read/");
   const isHomePage = location.pathname === "/";
-  const readingArticle = isReadingPage ? getArticleBySlug(writings, location.pathname.replace("/read/", "")) : undefined;
+  const readingSlug = isReadingPage
+    ? location.pathname.replace("/read/", "")
+    : undefined;
+  const { blog: readingArticle } = usePublishedBlog(readingSlug);
   const readingType = readingArticle?.type;
   const [headerVisible, setHeaderVisible] = useState(true);
   const previousScroll = useRef(0);
@@ -60,12 +61,20 @@ const SiteLayout = ({
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className={`sticky top-0 z-50 border-b border-border/70 bg-background/95 backdrop-blur-sm transition-transform duration-300 ${headerVisible ? "translate-y-0" : "-translate-y-full"}`}>
-        <div className={`mx-auto grid max-w-[1440px] grid-cols-[1fr_auto] items-center px-6 sm:grid-cols-[180px_1fr_280px] md:px-12 xl:px-20 py-5 md:py-7`}>
+      <header
+        className={`sticky top-0 z-50 border-b border-border/70 bg-background/95 backdrop-blur-sm transition-transform duration-300 ${headerVisible ? "translate-y-0" : "-translate-y-full"}`}
+      >
+        <div
+          className={`mx-auto grid max-w-[1440px] grid-cols-[1fr_auto] items-center px-6 sm:grid-cols-[180px_1fr_280px] md:px-12 xl:px-20 py-5 md:py-7`}
+        >
           <Link
             to="/"
             className="justify-self-start"
-            aria-label={isHomePage ? "Open the I Am The World welcome page" : "I Am The World home"}
+            aria-label={
+              isHomePage
+                ? "Open the I Am The World welcome page"
+                : "I Am The World home"
+            }
             onClick={(event) => {
               if (!isHomePage) return;
               event.preventDefault();
@@ -87,13 +96,19 @@ const SiteLayout = ({
               className={`w-auto h-[76px] md:h-[88px]`}
             />
           </Link>
-          <nav className="col-span-2 mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 sm:col-span-1 sm:mt-0 md:gap-x-8" aria-label="Main navigation">
+          <nav
+            className="col-span-2 mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 sm:col-span-1 sm:mt-0 md:gap-x-8"
+            aria-label="Main navigation"
+          >
             {navItems.map((item) => (
               <Link
                 key={item.path}
                 to={item.path}
                 className={`relative min-h-11 py-3 text-xs uppercase tracking-[0.16em] font-body transition-colors duration-500 ${
-                  location.pathname === item.path || (readingType === "article" && item.path === "/articles") || (readingType === "note" && item.path === "/notes") || (readingType === "series" && item.path === "/series")
+                  location.pathname === item.path ||
+                  (readingType === "article" && item.path === "/articles") ||
+                  (readingType === "note" && item.path === "/notes") ||
+                  (readingType === "series" && item.path === "/series")
                     ? "text-primary after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:bg-primary"
                     : "text-muted-foreground hover:text-primary"
                 }`}
@@ -104,7 +119,10 @@ const SiteLayout = ({
           </nav>
           <div className="flex items-center justify-self-end gap-1 sm:gap-2">
             {/* <WritingSearch /> */}
-            <ShareWriting title={readingArticle?.title ?? "I Am The World"} className="shrink-0" />
+            <ShareWriting
+              title={readingArticle?.title ?? "I Am The World"}
+              className="shrink-0"
+            />
             <Sheet>
               <SheetTrigger asChild>
                 <Button
@@ -141,7 +159,8 @@ const SiteLayout = ({
                         A teacher of Advaita Vedanta.
                       </p>
                       <p className="mt-7 text-base leading-8 text-muted-foreground">
-                        These writings are offered as an invitation to enquire—quietly, patiently, and for oneself.
+                        These writings are offered as an invitation to
+                        enquire—quietly, patiently, and for oneself.
                       </p>
                     </div>
                   </SheetDescription>
@@ -153,7 +172,11 @@ const SiteLayout = ({
       </header>
 
       <main className="flex-1">
-        {wide ? children : <div className="max-w-[640px] mx-auto px-6">{children}</div>}
+        {wide ? (
+          children
+        ) : (
+          <div className="max-w-[640px] mx-auto px-6">{children}</div>
+        )}
       </main>
 
       <HimalayanFooter />
