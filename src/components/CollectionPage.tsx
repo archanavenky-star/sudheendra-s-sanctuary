@@ -2,8 +2,10 @@ import { Link } from "react-router-dom";
 import type { Article } from "@/data/content";
 import PageMeta from "@/components/PageMeta";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
+import CollectionHeader from "@/components/CollectionHeader";
 import { Button } from "@/components/ui/button";
 import PagePagination from "@/components/PagePagination";
+import { formatTitleCase } from "@/lib/text-formatter";
 
 interface CollectionPageProps {
   title: string;
@@ -32,20 +34,12 @@ const CollectionPage = ({
 }: CollectionPageProps) => (
   <>
     <PageMeta title={title} description={description} />
-    <div className="mx-auto max-w-[1440px] px-6 pt-14 md:px-12 md:pt-24 xl:px-20">
-      <header className="grid border-b border-border pb-14 md:grid-cols-12 md:pb-20">
-        <div className="flex items-start text-primary/75 md:col-span-2">
-          {emblem}
-        </div>
-        <div className="mt-8 md:col-span-7 md:col-start-4 md:mt-0">
-          <h1 className="font-heading text-5xl leading-none text-primary md:text-7xl">
-            {title}
-          </h1>
-          <p className="mt-7 max-w-xl font-heading text-xl italic leading-relaxed text-foreground/70 md:text-2xl">
-            {description}
-          </p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
+      <CollectionHeader
+        title={title}
+        description={description}
+        emblem={emblem}
+      />
 
       <div className="divide-y divide-border">
         {isLoading ? (
@@ -85,22 +79,17 @@ const CollectionPage = ({
                 {String((page - 1) * 10 + index + 1).padStart(2, "0")}
               </span>
             </div>
-            <article className="relative z-10 mt-5 md:col-span-6 md:col-start-4 md:mt-0">
+            <article className="relative z-10 mt-5 md:col-span-8 md:col-start-4 md:mt-0">
               <h2 className="font-heading text-3xl leading-tight text-foreground transition-colors duration-500 group-hover:text-primary md:text-4xl">
-                {article.title}
+                {formatTitleCase(article.title)}
               </h2>
               <p className="mt-5 max-w-2xl text-sm leading-7 text-muted-foreground md:text-base">
                 {article.excerpt}
               </p>
-            </article>
-            <div className="relative z-10 mt-6 flex items-end justify-end md:col-span-2 md:col-start-11 md:mt-0">
-              <span
-                className="text-2xl text-primary transition-transform duration-500 group-hover:translate-x-2 group-hover:text-foreground px-4"
-                aria-hidden="true"
-              >
-                →
+              <span className="mt-5 inline-block border-b border-primary/45 pb-0.5 text-xs uppercase tracking-[0.18em] text-primary transition-colors duration-300 group-hover:border-foreground group-hover:text-foreground">
+                Read more...
               </span>
-            </div>
+            </article>
           </Link>
         ))}
       </div>

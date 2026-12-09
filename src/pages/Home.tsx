@@ -4,6 +4,8 @@ import FadedCoverBackground from "@/components/FadedCoverBackground";
 import PageMeta from "@/components/PageMeta";
 import { useSeriesProgress } from "@/hooks/use-series-progress";
 import { useHomeWritings } from "@/hooks/use-writings";
+import { formatTitleCase } from "@/lib/text-formatter";
+import { truncateWords } from "@/lib/reading";
 import { Button } from "@/components/ui/button";
 import banner from "@/assets/alternative-home-banner.jpg";
 import bodhi from "@/assets/bodhi-leaf.png";
@@ -21,7 +23,7 @@ const Home = () => {
     <>
       <PageMeta />
       <div className="overflow-hidden">
-        <header className="relative mx-auto mt-8 min-h-[420px] w-[calc(100%-2rem)] max-w-[1440px] overflow-hidden md:mt-12 md:aspect-[32/13] md:min-h-0 md:w-[calc(100%-6rem)]">
+        <header className="relative mx-auto mt-8 min-h-[280px] w-[calc(100%-2rem)] max-w-[1440px] overflow-hidden md:mt-12 md:aspect-[7/2] md:min-h-[280px] md:w-[calc(100%-6rem)]">
           <img
             src={banner}
             alt="Dawn opening across a Himalayan valley"
@@ -30,24 +32,16 @@ const Home = () => {
             className="absolute inset-0 h-full w-full object-cover object-top"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-foreground/65 via-foreground/20 to-transparent" />
-          <div className="relative flex min-h-[420px] max-w-[760px] flex-col justify-end px-7 pb-12 pt-10 text-primary-foreground md:h-full md:min-h-0 md:px-16 md:pb-12 md:pt-12">
-            <h1 className="font-heading text-5xl font-normal leading-[1.06] md:text-7xl">
+          <div className="relative flex min-h-[280px] max-w-[760px] flex-col justify-end px-7 py-8 text-primary-foreground md:h-full md:min-h-[280px] md:px-14 md:py-9">
+            <h1 className="font-heading text-4xl font-normal leading-[1.06] md:text-6xl">
               To look closely.
               <br />
               To remain still.
             </h1>
-            <p className="mt-7 max-w-lg text-base leading-8 text-primary-foreground/85">
+            <p className="mt-4 max-w-lg text-sm leading-7 text-primary-foreground/85 md:mt-5 md:text-base md:leading-7">
               Essays, insights, and unfolding enquiries into awareness and the
               life that moves through us.
             </p>
-            {feature && (
-              <Link
-                to={`/read/${feature.slug}`}
-                className="mt-8 w-fit bg-background/90 px-4 py-3 text-xs uppercase tracking-[0.2em] text-primary transition-colors hover:bg-background hover:text-foreground"
-              >
-                Begin with the latest →
-              </Link>
-            )}
           </div>
         </header>
 
@@ -90,29 +84,24 @@ const Home = () => {
                       </p>
                     </Link>
                     <div>
-                      {articleEntries.map((article, index) => (
+                      {articleEntries.map((article) => (
                         <Link
                           key={article.slug}
                           to={`/read/${article.slug}`}
-                          className="writing-row group relative grid overflow-hidden py-10 md:grid-cols-4 md:py-14"
+                          className="writing-row group relative block overflow-hidden py-10 md:py-14"
                         >
                           <FadedCoverBackground article={article} />
-                          <article className="relative z-10 mt-5 md:col-span-3 md:col-start-1 md:mt-0">
+                          <article className="relative z-10">
                             <h2 className="font-heading text-3xl leading-tight text-foreground transition-colors duration-500 group-hover:text-primary md:text-4xl">
-                              {article.title}
+                              {formatTitleCase(article.title)}
                             </h2>
                             <p className="mt-5 max-w-2xl text-sm leading-7 text-muted-foreground md:text-base">
                               {article.excerpt}
                             </p>
-                          </article>
-                          <div className="relative z-10 mt-6 flex items-end justify-end md:col-span-1 md:col-start-4 md:mt-0">
-                            <span
-                              className="text-2xl text-primary transition-transform duration-500 group-hover:translate-x-2 group-hover:text-foreground px-4"
-                              aria-hidden="true"
-                            >
-                              →
+                            <span className="mt-5 inline-block border-b border-primary/45 pb-0.5 text-xs uppercase tracking-[0.18em] text-primary transition-colors duration-300 group-hover:border-foreground group-hover:text-foreground">
+                              Read more...
                             </span>
-                          </div>
+                          </article>
                         </Link>
                       ))}
                     </div>
@@ -133,7 +122,7 @@ const Home = () => {
                       <InsightsEmblem className="h-28 w-28 text-primary/65 transition-transform duration-700 group-hover:rotate-12 md:h-32 md:w-32" />
                     </div>
                     <blockquote className="mt-12 font-heading text-2xl italic leading-relaxed text-foreground md:text-3xl">
-                      “{insight.excerpt}”
+                      “{truncateWords(insight.excerpt || insight.body, 20)}”
                     </blockquote>
                     <p className="mt-8 text-xs uppercase tracking-[0.18em] text-muted-foreground">
                       {insight.date}
@@ -182,7 +171,7 @@ const Home = () => {
                               className="grid grid-cols-[1fr_auto_auto] items-baseline gap-4 border-b border-primary-foreground/25 py-5 text-primary-foreground transition-opacity duration-500 hover:opacity-75"
                             >
                               <span className="font-heading text-xl">
-                                {series.title}
+                                {formatTitleCase(series.title)}
                               </span>
                               <span className="text-xs uppercase tracking-[0.18em] text-primary-foreground/70">
                                 {allFinished

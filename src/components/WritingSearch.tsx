@@ -5,6 +5,7 @@ import { useWritings } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { formatTitleCase } from "@/lib/text-formatter";
 
 const WritingSearch = () => {
   const { data: articles = [] } = useWritings();
@@ -32,7 +33,7 @@ const WritingSearch = () => {
         <div className="max-h-[420px] overflow-y-auto p-2">
           {!normalized ? <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">Enter a word or phrase.</p> : results.length > 0 ? results.map((item) => (
             <Link key={item.slug} to={`/read/${item.slug}`} onClick={() => setOpen(false)} className="block border-b border-border/70 px-3 py-4 last:border-0 hover:bg-muted/60">
-              <span className="block font-heading text-lg leading-snug text-primary">{item.type === "note" ? (item.excerpt || item.body) : item.title}</span>
+              <span className="block font-heading text-lg leading-snug text-primary">{item.type === "note" ? (item.excerpt || item.body) : formatTitleCase(item.title)}</span>
               <span className="mt-1 block text-xs uppercase tracking-[0.12em] text-muted-foreground">{item.type === "note" ? "Insight" : item.type}</span>
             </Link>
           )) : <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">No writing found.</p>}

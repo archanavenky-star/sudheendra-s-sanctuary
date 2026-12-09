@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { PAGE_SIZE, usePagedInsights } from "@/hooks/use-writings";
 import InsightsEmblem from "@/components/InsightsEmblem";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import PageMeta from "@/components/PageMeta";
+import CollectionHeader from "@/components/CollectionHeader";
 import PagePagination from "@/components/PagePagination";
 import { Button } from "@/components/ui/button";
 import ShareWriting from "@/components/ShareWriting";
@@ -25,6 +33,18 @@ const Notes = () => {
   );
   const pendingEdgeRef = useRef<"first" | "last" | null>(null);
   const readingPanel = useRef<HTMLDivElement>(null);
+  const sectionPlaceholderRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const listScrollRef = useRef<HTMLOListElement>(null);
+  const articleScrollRef = useRef<HTMLElement>(null);
+  const [stickyMetrics, setStickyMetrics] = useState<{
+    phase: "top" | "fixed" | "bottom";
+    stickyTop: number;
+    left: number;
+    width: number;
+    sectionHeight: number;
+    extraScroll: number;
+  } | null>(null);
 
   const { data, isLoading, isError, refetch } = usePagedInsights(
     requestedPage,
@@ -201,6 +221,118 @@ const Notes = () => {
   const isLastOverall =
     activePage >= pageCount && selectedIndex >= insightBlocks.length - 1;
 
+  useEffect(() => {
+    const syncStickySection = () => {
+      const placeholder = sectionPlaceholderRef.current;
+      const section = sectionRef.current;
+      const listEl = listScrollRef.current;
+      const articleEl = articleScrollRef.current;
+
+      if (!placeholder || !section || window.innerWidth < 1024) {
+        setStickyMetrics((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const placeholderRect = placeholder.getBoundingClientRect();
+      if (placeholderRect.width <= 0) {
+        setStickyMetrics((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const siteHeader = document.querySelector("header");
+      const headerBottom = siteHeader?.getBoundingClientRect().bottom ?? 0;
+      const stickyTop = Math.max(0, Math.round(headerBottom)) + 16;
+      const sectionHeight = Math.max(440, window.innerHeight - stickyTop - 24);
+
+      const listMax = listEl
+        ? Math.max(0, listEl.scrollHeight - listEl.clientHeight)
+        : 0;
+      const articleMax = articleEl
+        ? Math.max(0, articleEl.scrollHeight - articleEl.clientHeight)
+        : 0;
+      const extraScroll = Math.max(listMax, articleMax);
+      const scrollOffset = stickyTop - placeholderRect.top;
+
+      let phase: "top" | "fixed" | "bottom" = "top";
+      if (extraScroll > 0 && scrollOffset > 0) {
+        phase = scrollOffset < extraScroll ? "fixed" : "bottom";
+      }
+
+      if (listEl) {
+        listEl.scrollTop =
+          phase === "top"
+            ? 0
+            : phase === "bottom"
+              ? listMax
+              : Math.min(scrollOffset, listMax);
+      }
+      if (articleEl) {
+        articleEl.scrollTop =
+          phase === "top"
+            ? 0
+            : phase === "bottom"
+              ? articleMax
+              : Math.min(scrollOffset, articleMax);
+      }
+
+      const nextLeft = Math.round(placeholderRect.left);
+      const nextWidth = Math.round(placeholderRect.width);
+
+      setStickyMetrics((prev) => {
+        if (
+          prev &&
+          prev.phase === phase &&
+          prev.stickyTop === stickyTop &&
+          prev.left === nextLeft &&
+          prev.width === nextWidth &&
+          prev.sectionHeight === sectionHeight &&
+          prev.extraScroll === extraScroll
+        ) {
+          return prev;
+        }
+        return {
+          phase,
+          stickyTop,
+          left: nextLeft,
+          width: nextWidth,
+          sectionHeight,
+          extraScroll,
+        };
+      });
+    };
+
+    const rafId = window.requestAnimationFrame(syncStickySection);
+    window.addEventListener("scroll", syncStickySection, { passive: true });
+    window.addEventListener("resize", syncStickySection);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", syncStickySection);
+      window.removeEventListener("resize", syncStickySection);
+    };
+  }, [insightBlocks.length, isLoading, selectedInsight?.id]);
+
+  const sectionStyle: CSSProperties | undefined = stickyMetrics
+    ? stickyMetrics.phase === "fixed"
+      ? {
+          position: "fixed",
+          top: stickyMetrics.stickyTop,
+          left: stickyMetrics.left,
+          width: stickyMetrics.width,
+          height: stickyMetrics.sectionHeight,
+          zIndex: 20,
+        }
+      : stickyMetrics.phase === "bottom"
+        ? {
+            position: "relative",
+            top: stickyMetrics.extraScroll,
+            height: stickyMetrics.sectionHeight,
+          }
+        : {
+            position: "relative",
+            height: stickyMetrics.sectionHeight,
+          }
+    : undefined;
+
   return (
     <>
       <PageMeta
@@ -212,21 +344,11 @@ const Notes = () => {
       />
       <ReaderWatermark type="note" />
       <div className="relative z-10 mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
-        <header className="grid border-b border-border pb-12 md:grid-cols-12 md:pb-16">
-          <InsightsEmblem className="h-20 w-20 text-primary/75 md:col-span-2 md:h-28 md:w-28" />
-          <div className="mt-7 md:col-span-7 md:col-start-4 md:mt-0">
-            <p className="mb-5 text-xs uppercase tracking-[0.28em] text-muted-foreground">
-              Quiet fragments
-            </p>
-            <h1 className="font-heading text-5xl leading-none text-primary md:text-7xl">
-              Insights
-            </h1>
-            <p className="mt-7 max-w-xl font-heading text-xl italic leading-relaxed text-foreground/70 md:text-2xl">
-              Brief illuminations—small enough to carry, spacious enough to
-              return to.
-            </p>
-          </div>
-        </header>
+        <CollectionHeader
+          title="Insights"
+          description="Brief illuminations—small enough to carry, spacious enough to return to."
+          emblem={<InsightsEmblem className="h-full w-full text-primary/75" />}
+        />
 
         {isLoading ? (
           <p className="py-20 font-heading text-2xl italic text-muted-foreground">
@@ -251,28 +373,42 @@ const Notes = () => {
             New insights will appear here in time.
           </p>
         ) : (
-          <section className="relative my-10 overflow-hidden border-y border-primary/20 md:my-16">
-            <img
-              src={parchment}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-fill opacity-65 mix-blend-multiply"
-            />
-            <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
-              <div className="flex flex-col justify-between border-b border-primary/20 px-5 py-7 lg:border-b-0 lg:border-r lg:px-8 lg:py-10">
-                <div>
-                  <div className="mb-6 flex items-baseline justify-between gap-4">
-                    <p className="text-xs uppercase tracking-[0.22em] text-primary">
-                      All insights
-                    </p>
-                    <p className="text-xs italic text-muted-foreground">
-                      Select an opening to read
-                    </p>
-                  </div>
-                  <ol
-                    className="divide-y divide-primary/15"
-                    aria-label="Insight openings"
-                  >
+          <div
+            ref={sectionPlaceholderRef}
+            className="relative my-10 md:my-16"
+            style={
+              stickyMetrics
+                ? { minHeight: stickyMetrics.sectionHeight + stickyMetrics.extraScroll }
+                : undefined
+            }
+          >
+            <section
+              ref={sectionRef}
+              style={sectionStyle}
+              className="relative overflow-hidden border-y border-primary/20 bg-background"
+            >
+              <img
+                src={parchment}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-fill opacity-65 mix-blend-multiply"
+              />
+              <div className="relative grid min-h-[440px] lg:h-full lg:min-h-0 lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
+                <div className="flex flex-col justify-between border-b border-primary/20 px-5 py-7 lg:min-h-0 lg:border-b-0 lg:border-r lg:px-8 lg:py-8">
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <div className="mb-6 flex shrink-0 items-baseline justify-between gap-4">
+                      <p className="text-xs uppercase tracking-[0.22em] text-primary">
+                        All insights
+                      </p>
+                      <p className="text-xs italic text-muted-foreground">
+                        Select an opening to read
+                      </p>
+                    </div>
+                    <ol
+                      ref={listScrollRef}
+                      className="divide-y divide-primary/15 lg:min-h-0 lg:flex-1 lg:overflow-hidden"
+                      aria-label="Insight openings"
+                    >
                     {insightBlocks.map((insight, index) => {
                       const isSelected = index === selectedIndex;
                       return (
@@ -306,16 +442,16 @@ const Notes = () => {
                   page={activePage}
                   pageCount={pageCount}
                   onPageChange={(nextPage) => changePage(nextPage, "first")}
-                  className="border-t border-primary/15 pt-5 pb-1 mt-4"
+                  className="mt-4 shrink-0 border-t border-primary/15 pb-1 pt-5"
                 />
               </div>
 
               <div
                 ref={readingPanel}
-                className="scroll-mt-28 px-6 py-10 md:px-12 md:py-16 lg:min-h-[760px] lg:px-16 xl:px-24"
+                className="scroll-mt-28 px-6 py-10 md:px-12 md:py-12 lg:flex lg:min-h-0 lg:flex-col lg:px-16 xl:px-24"
                 aria-live="polite"
               >
-                <div className="mb-9 flex items-center justify-between border-b border-primary/20 pb-5">
+                <div className="mb-9 flex shrink-0 items-center justify-between border-b border-primary/20 pb-5">
                   <p className="text-xs uppercase tracking-[0.2em] text-primary">
                     {selectedInsight?.position ?? selectedIndex + 1} of{" "}
                     {totalCount}
@@ -348,8 +484,9 @@ const Notes = () => {
                   </div>
                 </div>
                 <article
+                  ref={articleScrollRef}
                   key={selectedInsight?.id ?? selectedIndex}
-                  className="content-enter max-w-[680px]"
+                  className="content-enter max-w-[680px] lg:min-h-0 lg:flex-1 lg:overflow-hidden"
                 >
                   <p className="font-heading text-2xl leading-[1.65] text-foreground md:text-3xl md:leading-[1.6]">
                     {selectedInsight?.body}
@@ -357,7 +494,8 @@ const Notes = () => {
                 </article>
               </div>
             </div>
-          </section>
+            </section>
+          </div>
         )}
       </div>
     </>

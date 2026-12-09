@@ -12,7 +12,7 @@ import {
   mapBlogRowToArticle,
   type BlogRow,
 } from "@/data/content";
-import { dateValue, newestFirst } from "@/lib/reading";
+import { dateValue, newestFirst, truncateWords } from "@/lib/reading";
 import { supabase } from "@/lib/supabase";
 
 vi.mock("@/lib/supabase", () => ({
@@ -349,5 +349,15 @@ describe("content helpers and Supabase mapping", () => {
     expect(home.articles).toHaveLength(1);
     expect(home.insight?.slug).toBe("on-presence");
     expect(home.seriesGroups).toHaveLength(5);
+  });
+
+  it("truncates text after 50 words with ellipsis", () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => `word${i + 1}`).join(" ");
+    expect(truncateWords(fifty, 50)).toBe(fifty);
+
+    const fiftyFive = Array.from({ length: 55 }, (_, i) => `word${i + 1}`).join(" ");
+    const truncated = truncateWords(fiftyFive, 50);
+    expect(truncated).toBe(`${fifty}…`);
+    expect(truncated.split(/\s+/)).toHaveLength(50);
   });
 });

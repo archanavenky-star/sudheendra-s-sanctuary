@@ -11,6 +11,7 @@ import { newestFirst } from "@/lib/reading";
 import { useSeriesProgress } from "@/hooks/use-series-progress";
 import { useWritings } from "@/hooks/use-writings";
 import BlogBody from "@/components/BlogBody";
+import { formatTitleCase } from "@/lib/text-formatter";
 
 const ReadingPage = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -155,19 +156,22 @@ const ReadingPage = () => {
 
   return (
     <>
-      <PageMeta title={article.title} description={article.excerpt || article.body.slice(0, 155)} />
+      <PageMeta
+        title={article.type === "note" ? article.title : formatTitleCase(article.title)}
+        description={article.excerpt || article.body.slice(0, 155)}
+      />
       <ReadingProgress />
       <ReaderWatermark type={article.type} />
       <article className="relative z-10 mx-auto max-w-[1440px] px-6 md:px-12 xl:px-20">
         <header className="grid border-b border-border py-6 md:grid-cols-12 md:py-8">
           <div className="relative md:col-span-8 md:col-start-4">
             <ShareWriting
-              title={article.title}
+              title={article.type === "note" ? article.title : formatTitleCase(article.title)}
               className="absolute right-0 top-0"
             />
             {article.type !== "note" ? (
               <h1 className="max-w-4xl pr-14 font-heading text-4xl font-medium leading-[1.12] text-primary md:text-5xl lg:text-6xl">
-                {article.title}
+                {formatTitleCase(article.title)}
               </h1>
             ) : (
               <h1 className="max-w-3xl pr-14 font-heading text-3xl italic leading-relaxed text-primary md:text-4xl">
@@ -222,7 +226,10 @@ const ReadingPage = () => {
             )}
           </aside>
           <div className="prose-reading md:col-span-7 md:col-start-4 md:mx-0">
-            {BlogBody({ body: article.body })}
+            <BlogBody
+              body={article.body}
+              titleCaseHeadings={article.type !== "note"}
+            />
           </div>
         </div>
 

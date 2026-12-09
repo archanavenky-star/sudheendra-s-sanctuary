@@ -20,3 +20,9 @@ export const newestFirst = (items: Article[]) =>
   [...items].sort((a, b) => dateValue(b.published_at || b.date) - dateValue(a.published_at || a.date));
 
 export const readingTime = (body: string) => Math.max(1, Math.ceil(body.trim().split(/\s+/).filter(Boolean).length / 210));
+
+export const truncateWords = (text: string, maxWords = 50): string => {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(" ");
+  return `${words.slice(0, maxWords).join(" ")}…`;
+};

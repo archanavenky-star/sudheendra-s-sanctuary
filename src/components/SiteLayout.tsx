@@ -33,7 +33,7 @@ const SiteLayout = ({
   onOpenSplash?: () => void;
 }) => {
   const location = useLocation();
-  const isReadingPage = location.pathname.startsWith("/read/");
+  const isReadingPage = location.pathname.startsWith("/read/") || location.pathname.startsWith("/notes");
   const isHomePage = location.pathname === "/";
   const readingSlug = isReadingPage
     ? location.pathname.replace("/read/", "")
@@ -42,6 +42,7 @@ const SiteLayout = ({
   const readingType = readingArticle?.type;
   const [headerVisible, setHeaderVisible] = useState(true);
   const previousScroll = useRef(0);
+  const footerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setHeaderVisible(true);
@@ -50,22 +51,56 @@ const SiteLayout = ({
     if (!isReadingPage) {
       return;
     }
+
+    const isFooterThirtyPercentVisible = () => {
+      const footer = footerRef.current;
+      if (!footer) return false;
+      const rect = footer.getBoundingClientRect();
+      if (rect.height <= 0) return false;
+      const visibleHeight = Math.max(
+        0,
+        Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0),
+      );
+      return visibleHeight / rect.height >= 0.3;
+    };
+
     const handleScroll = () => {
       const current = window.scrollY;
-      setHeaderVisible(current < 80 || current < previousScroll.current);
+      setHeaderVisible(
+        current < 80 ||
+          current < previousScroll.current ||
+          isFooterThirtyPercentVisible(),
+      );
       previousScroll.current = current;
     };
+
+    let observer: IntersectionObserver | undefined;
+    if (typeof IntersectionObserver !== "undefined" && footerRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.intersectionRatio >= 0.3)) {
+            setHeaderVisible(true);
+          }
+        },
+        { threshold: [0, 0.3] },
+      );
+      observer.observe(footerRef.current);
+    }
+
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      observer?.disconnect();
+    };
   }, [isReadingPage, location.pathname]);
 
   return (
     <div className="flex min-h-screen flex-col">
       <header
-        className={`sticky top-0 z-50 border-b border-border/70 bg-background/95 backdrop-blur-sm transition-transform duration-300 ${headerVisible ? "translate-y-0" : "-translate-y-full"}`}
+        className={`sticky top-0 z-50 border-b border-border/80 bg-background/[0.97] backdrop-blur-sm transition-transform duration-300 ${headerVisible ? "translate-y-0" : "-translate-y-full"}`}
       >
         <div
-          className={`mx-auto grid max-w-[1440px] grid-cols-[1fr_auto] items-center px-6 sm:grid-cols-[180px_1fr_280px] md:px-12 xl:px-20 py-5 md:py-7`}
+          className={`mx-auto grid max-w-[1440px] grid-cols-[1fr_auto] items-center px-6 sm:grid-cols-[150px_1fr_220px] md:px-12 lg:grid-cols-[180px_1fr_280px] xl:px-20 py-5 md:py-7`}
         >
           <Link
             to="/"
@@ -97,25 +132,30 @@ const SiteLayout = ({
             />
           </Link>
           <nav
-            className="col-span-2 mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 sm:col-span-1 sm:mt-0 md:gap-x-8"
+            className="col-span-2 mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 sm:col-span-1 sm:mt-0 md:gap-x-6 lg:gap-x-8"
             aria-label="Main navigation"
           >
-            {navItems.map((item) => (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`relative min-h-11 py-3 text-xs uppercase tracking-[0.16em] font-body transition-colors duration-500 ${
-                  location.pathname === item.path ||
-                  (readingType === "article" && item.path === "/articles") ||
-                  (readingType === "note" && item.path === "/notes") ||
-                  (readingType === "series" && item.path === "/series")
-                    ? "text-primary after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:bg-primary"
-                    : "text-muted-foreground hover:text-primary"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
+            {navItems.map((item) => {
+              const isActive =
+                location.pathname === item.path ||
+                (readingType === "article" && item.path === "/articles") ||
+                (readingType === "note" && item.path === "/notes") ||
+                (readingType === "series" && item.path === "/series");
+
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`relative min-h-11 py-3 font-body text-[13px] uppercase tracking-[0.14em] transition-colors duration-300 md:text-sm ${
+                    isActive
+                      ? "font-semibold text-primary after:absolute after:inset-x-0 after:bottom-1.5 after:h-[1.5px] after:bg-primary"
+                      : "font-medium text-foreground/85 hover:text-primary"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
           <div className="flex items-center justify-self-end gap-1 sm:gap-2">
             {/* <WritingSearch /> */}
@@ -127,7 +167,7 @@ const SiteLayout = ({
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="min-h-11 justify-self-end rounded-none border-b border-primary/45 px-0 py-2 font-body text-xs font-normal uppercase tracking-[0.16em] text-primary hover:bg-transparent hover:text-foreground sm:text-right"
+                  className="min-h-11 justify-self-end whitespace-nowrap rounded-none border-b border-primary/65 px-0 py-2 font-body text-[13px] font-medium uppercase tracking-[0.14em] text-primary hover:border-primary hover:bg-transparent hover:text-foreground sm:text-right md:text-sm"
                 >
                   Meet the Author
                 </Button>
@@ -179,7 +219,7 @@ const SiteLayout = ({
         )}
       </main>
 
-      <HimalayanFooter />
+      <HimalayanFooter ref={footerRef} />
     </div>
   );
 };

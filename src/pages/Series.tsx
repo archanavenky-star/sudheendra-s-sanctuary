@@ -1,10 +1,12 @@
 import { useCallback, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageMeta from "@/components/PageMeta";
+import CollectionHeader from "@/components/CollectionHeader";
 import { useSeriesProgress } from "@/hooks/use-series-progress";
 import { PAGE_SIZE, usePagedSeries } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";
 import PagePagination from "@/components/PagePagination";
+import { formatTitleCase } from "@/lib/text-formatter";
 import lotus from "@/assets/lotus.png";
 
 const Series = () => {
@@ -43,20 +45,18 @@ const Series = () => {
         title="Series"
         description="Ideas given the room to deepen, one part at a time."
       />
-      <div className="mx-auto max-w-[1440px] px-6 pt-14 md:px-12 md:pt-24 xl:px-20">
-        <header className="grid border-b border-border pb-14 md:grid-cols-12 md:pb-20">
-          <div className="md:col-span-2">
-            <img src={lotus} alt="" className="h-auto w-[142px] opacity-80" />
-          </div>
-          <div className="mt-8 md:col-span-7 md:col-start-4 md:mt-0">
-            <h1 className="font-heading text-5xl leading-none text-primary md:text-7xl">
-              Series
-            </h1>
-            <p className="mt-7 max-w-xl font-heading text-xl italic leading-relaxed text-foreground/70 md:text-2xl">
-              Ideas given the room to deepen, one part at a time.
-            </p>
-          </div>
-        </header>
+      <div className="mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
+        <CollectionHeader
+          title="Series"
+          description="Ideas given the room to deepen, one part at a time."
+          emblem={
+            <img
+              src={lotus}
+              alt=""
+              className="h-full w-full object-contain object-center opacity-80"
+            />
+          }
+        />
         <div className="divide-y divide-border">
           {isLoading ? (
             <p className="py-20 font-heading text-2xl italic text-muted-foreground">
@@ -95,7 +95,7 @@ const Series = () => {
               >
                 <div className="md:col-span-4">
                   <h2 className="max-w-xs font-heading text-3xl leading-tight text-primary md:text-4xl">
-                    {group.title}
+                    {formatTitleCase(group.title)}
                   </h2>
                   {target && (
                     <Link
@@ -123,7 +123,7 @@ const Series = () => {
                       </span>
                       <div>
                         <h3 className="font-heading text-2xl leading-snug text-primary transition-colors duration-500 group-hover:text-foreground">
-                          {article.title}
+                          {formatTitleCase(article.title)}
                         </h3>
                       </div>
                     </Link>

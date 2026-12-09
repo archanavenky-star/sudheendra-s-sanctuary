@@ -6,6 +6,7 @@ import {
   formatParagraph,
   formatQuote,
   formatText,
+  formatTitleCase,
 } from "@/lib/text-formatter";
 import * as supabaseLib from "@/lib/supabase";
 import { createBlog, updateBlog } from "@/lib/blog";
@@ -309,5 +310,23 @@ describe("text-formatter", () => {
 
     const updatePayload = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body));
     expect(updatePayload.body).toBe("Still Unchanged\n\nUpdated body.");
+  });
+
+  it("formats headings into Title Case with minor words, Roman numerals, hyphens, and Devanagari preserved", () => {
+    expect(formatTitleCase("the misunderstanding of surrender")).toBe(
+      "The Misunderstanding of Surrender",
+    );
+    expect(formatTitleCase("saving water at home and in the community")).toBe(
+      "Saving Water at Home and in the Community",
+    );
+    expect(formatTitleCase("the nature of awareness — part ii: the mirror")).toBe(
+      "The Nature of Awareness — Part II: The Mirror",
+    );
+    expect(formatTitleCase("WATER FINDS ITS LEVEL")).toBe("Water Finds Its Level");
+    expect(formatTitleCase("self-preservation and non-resistance")).toBe(
+      "Self-Preservation and Non-Resistance",
+    );
+    expect(formatTitleCase("1.1 the deeper inquiry")).toBe("1.1 The Deeper Inquiry");
+    expect(formatTitleCase("नमामि तं विनायकम्")).toBe("नमामि तं विनायकम्");
   });
 });

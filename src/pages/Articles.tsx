@@ -41,7 +41,13 @@ const Articles = () => {
       title="Articles"
       description="Standalone enquiries into life, awareness, and the ground beneath experience."
       items={items}
-      emblem={<img src={bodhi} alt="" className="h-20 w-auto opacity-80" />}
+      emblem={
+        <img
+          src={bodhi}
+          alt=""
+          className="h-full w-full object-contain object-center opacity-80"
+        />
+      }
       isLoading={isLoading}
       isError={isError}
       onRetry={() => void refetch()}

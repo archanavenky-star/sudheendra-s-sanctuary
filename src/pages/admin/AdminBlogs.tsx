@@ -21,6 +21,7 @@ import {
   type BlogStatus,
   type BlogType,
 } from "@/lib/blog";
+import { formatTitleCase } from "@/lib/text-formatter";
 
 const ADMIN_PAGE_SIZE = 20;
 
@@ -412,7 +413,9 @@ const AdminBlogs = () => {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 shrink-0 text-primary/60" />
-                        <h2 className="truncate font-heading text-xl text-primary">{blog.title}</h2>
+                        <h2 className="truncate font-heading text-xl text-primary">
+                          {blog.type === "note" ? blog.title : formatTitleCase(blog.title)}
+                        </h2>
                       </div>
                       <p className="mt-1 truncate text-xs text-muted-foreground">/read/{blog.slug}</p>
                     </div>
@@ -420,7 +423,7 @@ const AdminBlogs = () => {
                   <span className="truncate text-xs text-muted-foreground">
                     {activeTab === "series"
                       ? [
-                          blog.seriesTitle,
+                          blog.seriesTitle ? formatTitleCase(blog.seriesTitle) : null,
                           blog.seriesPart ? `Part ${blog.seriesPart}` : null,
                         ]
                           .filter(Boolean)

@@ -521,6 +521,131 @@ export const FORMATTERS: Record<FormatStyle, (text: string) => string> = {
   quote: formatQuote,
 };
 
+const TITLE_CASE_MINOR_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "as",
+  "at",
+  "but",
+  "by",
+  "en",
+  "for",
+  "from",
+  "if",
+  "in",
+  "into",
+  "near",
+  "nor",
+  "of",
+  "on",
+  "onto",
+  "or",
+  "over",
+  "per",
+  "so",
+  "the",
+  "to",
+  "up",
+  "upon",
+  "v",
+  "via",
+  "vs",
+  "with",
+  "yet",
+]);
+
+const ROMAN_NUMERAL_RE =
+  /^(?=[IVXLCDM]+$)M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/i;
+const MULTI_CHAR_ROMAN_RE =
+  /^(?=[IVXLCDM]{2,}$)(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/i;
+const NUMBER_PREFIX_RE = /^\d+(?:\.\d+)*[.)]?$/;
+
+function capitalizeWordPart(part: string, isAllCapsHeading: boolean): string {
+  if (!part) return part;
+  if (!/[a-zA-Z]/.test(part)) return part;
+
+  if (MULTI_CHAR_ROMAN_RE.test(part)) {
+    return part.toUpperCase();
+  }
+  if (ROMAN_NUMERAL_RE.test(part) && part === part.toUpperCase() && !isAllCapsHeading) {
+    return part.toUpperCase();
+  }
+  if (!isAllCapsHeading && part.length <= 4 && part === part.toUpperCase() && /^[A-Z]+$/.test(part)) {
+    return part;
+  }
+
+  return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+}
+
+/**
+ * Format a heading or title in Title Case while preserving minor words,
+ * Roman numerals, short acronyms, hyphenated compounds, and non-Latin scripts.
+ */
+export function formatTitleCase(text: string): string {
+  if (!text || !text.trim()) return text;
+
+  const hasLatinUpper = /[A-Z]/.test(text);
+  const hasLatinLower = /[a-z]/.test(text);
+  const isAllCapsHeading = hasLatinUpper && !hasLatinLower;
+
+  const tokens = text.split(/(\s+)/);
+  const wordIndices: number[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (tokens[i] && !/^\s+$/.test(tokens[i])) {
+      wordIndices.push(i);
+    }
+  }
+  if (wordIndices.length === 0) return text;
+
+  const firstWordIdx = wordIndices[0];
+  const lastWordIdx = wordIndices[wordIndices.length - 1];
+  let forceCapitalizeNext = true;
+
+  for (const idx of wordIndices) {
+    const token = tokens[idx];
+    if (/^[-–—:]+$/.test(token) || NUMBER_PREFIX_RE.test(token)) {
+      forceCapitalizeNext = true;
+      continue;
+    }
+
+    const match = token.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u);
+    if (!match) {
+      forceCapitalizeNext = /[:—–?!.]$/.test(token);
+      continue;
+    }
+
+    const [, leading, core, trailing] = match;
+    if (!core) {
+      forceCapitalizeNext = /[:—–?!.]$/.test(token);
+      continue;
+    }
+
+    const isBoundaryWord = idx === firstWordIdx || idx === lastWordIdx;
+    const subParts = core.split("-");
+    const formattedSubParts = subParts.map((part, subIdx) => {
+      const lower = part.toLowerCase();
+      const isEdgeSubPart =
+        subParts.length === 1
+          ? isBoundaryWord
+          : (idx === firstWordIdx && subIdx === 0) ||
+            (idx === lastWordIdx && subIdx === subParts.length - 1) ||
+            subIdx === 0 ||
+            subIdx === subParts.length - 1;
+
+      if (!forceCapitalizeNext && !isEdgeSubPart && TITLE_CASE_MINOR_WORDS.has(lower)) {
+        return lower;
+      }
+      return capitalizeWordPart(part, isAllCapsHeading);
+    });
+
+    tokens[idx] = `${leading}${formattedSubParts.join("-")}${trailing}`;
+    forceCapitalizeNext = /[:—–?!.]$/.test(token);
+  }
+
+  return tokens.join("");
+}
+
 /**
  * Format text into Markdown using a chosen style or automatic per-line detection.
  *

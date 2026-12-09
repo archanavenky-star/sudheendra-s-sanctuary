@@ -145,7 +145,7 @@ const AdminEditor = () => {
                 </div>
                 <div id="body" ref={editorRef} contentEditable suppressContentEditableWarning onInput={(e) => set("body", sanitizeHtml(e.currentTarget.innerHTML))} data-placeholder="Begin writing…" className="min-h-[600px] rounded-b-md border border-border bg-background p-5 font-body text-base leading-8 outline-none focus:ring-2 focus:ring-ring [&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-5 [&_h2]:mb-4 [&_h2]:mt-8 [&_h2]:font-heading [&_h2]:text-3xl [&_h2]:text-primary [&_h3]:mb-3 [&_h3]:mt-6 [&_h3]:font-heading [&_h3]:text-2xl [&_h3]:text-primary [&_img]:my-6 [&_img]:max-h-[500px] [&_img]:w-full [&_img]:object-contain [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-5 [&_ul]:list-disc [&_ul]:pl-6" />
               </TabsContent>
-              <TabsContent value="preview" className="mt-4 min-h-[600px] border border-border bg-background p-6 md:p-10"><div className="prose-reading"><BlogBody body={preview || "Nothing to preview yet."} /></div></TabsContent>
+              <TabsContent value="preview" className="mt-4 min-h-[600px] border border-border bg-background p-6 md:p-10"><div className="prose-reading"><BlogBody body={preview || "Nothing to preview yet."} titleCaseHeadings={form.type !== "note"} /></div></TabsContent>
             </Tabs>
           </div>
         </section>
