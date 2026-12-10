@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import PagePagination from "@/components/PagePagination";
 import { formatTitleCase } from "@/lib/text-formatter";
 import lotus from "@/assets/lotus.png";
+import { truncateWords } from "@/lib/reading";
 
 const Series = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -122,9 +123,12 @@ const Series = () => {
                         {String(article.seriesPart).padStart(2, "0")}
                       </span>
                       <div>
-                        <h3 className="font-heading text-2xl leading-snug text-primary transition-colors duration-500 group-hover:text-foreground">
-                          {formatTitleCase(article.title)}
-                        </h3>
+                        {/* <h3 className="font-heading text-2xl leading-snug text-primary transition-colors duration-500 group-hover:text-foreground">
+                          Part {String(article.seriesPart).padStart(2, "0")}
+                        </h3> */}
+                        <p className="inline-block border-b border-primary/50 pb-1 text-xs uppercase tracking-[0.16em] text-primary">
+                          {truncateWords(article.body, 5)}
+                        </p>
                       </div>
                     </Link>
                   ))}

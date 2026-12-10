@@ -15,6 +15,7 @@ import Home from "./pages/Home";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminBlogs from "./pages/admin/AdminBlogs";
 import AdminEditor from "./pages/admin/AdminEditor";
+import AdminPreview from "./pages/admin/AdminPreview";
 import AdminGuard from "./components/AdminGuard";
 import { AdminAuthProvider } from "./hooks/use-admin-auth";
 import ScrollReveal from "@/components/ScrollReveal";
@@ -48,7 +49,11 @@ const AppRoutes = () => {
       return false;
     }
   });
-  const isAdminRoute = location.pathname.startsWith("/admin");
+  const isAdminPreviewRoute = /^\/admin\/blogs(?:\/[^/]+)?\/preview\/?$/.test(
+    location.pathname,
+  );
+  const isAdminRoute =
+    location.pathname.startsWith("/admin") && !isAdminPreviewRoute;
   useLayoutEffect(() => {
     const root = document.documentElement;
 
@@ -217,6 +222,22 @@ const AppRoutes = () => {
                   <Route path="/notes" element={<Notes />} />
                   <Route path="/series" element={<Series />} />
                   <Route path="/read/:slug" element={<ReadingPage />} />
+                  <Route
+                    path="/admin/blogs/preview"
+                    element={
+                      <AdminGuard>
+                        <AdminPreview />
+                      </AdminGuard>
+                    }
+                  />
+                  <Route
+                    path="/admin/blogs/:id/preview"
+                    element={
+                      <AdminGuard>
+                        <AdminPreview />
+                      </AdminGuard>
+                    }
+                  />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
               </motion.div>

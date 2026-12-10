@@ -33,9 +33,12 @@ const SiteLayout = ({
   onOpenSplash?: () => void;
 }) => {
   const location = useLocation();
-  const isReadingPage = location.pathname.startsWith("/read/") || location.pathname.startsWith("/notes");
+  const isReadingPage =
+    location.pathname.startsWith("/read/") ||
+    location.pathname.startsWith("/notes") ||
+    /^\/admin\/blogs(?:\/[^/]+)?\/preview\/?$/.test(location.pathname);
   const isHomePage = location.pathname === "/";
-  const readingSlug = isReadingPage
+  const readingSlug = location.pathname.startsWith("/read/")
     ? location.pathname.replace("/read/", "")
     : undefined;
   const { blog: readingArticle } = usePublishedBlog(readingSlug);

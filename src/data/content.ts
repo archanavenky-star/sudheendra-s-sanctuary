@@ -221,7 +221,7 @@ export async function fetchPublishedSeriesPage(
   const { data, error } = await supabase
     .from("blogs")
     .select(
-      "id, slug, title, excerpt, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+      "id, slug, title, excerpt, type, series_title, body, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
     )
     .eq("status", "published")
     .eq("type", "series")

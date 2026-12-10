@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Edit3, ExternalLink, FileText, Search, Send, Trash2, Upload } from "lucide-react";
+import {
+  Edit3,
+  ExternalLink,
+  FileText,
+  Search,
+  Send,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,9 +35,20 @@ const ADMIN_PAGE_SIZE = 20;
 
 type AdminTab = "articles" | "insights" | "series";
 
-const TAB_CONFIG: Record<AdminTab, { label: string; type: BlogType; emptyLabel: string }> = {
-  articles: { label: "Articles", type: "article", emptyLabel: "No articles found." },
-  insights: { label: "Insights", type: "note", emptyLabel: "No insights found." },
+const TAB_CONFIG: Record<
+  AdminTab,
+  { label: string; type: BlogType; emptyLabel: string }
+> = {
+  articles: {
+    label: "Articles",
+    type: "article",
+    emptyLabel: "No articles found.",
+  },
+  insights: {
+    label: "Insights",
+    type: "note",
+    emptyLabel: "No insights found.",
+  },
   series: { label: "Series", type: "series", emptyLabel: "No series found." },
 };
 
@@ -60,7 +79,9 @@ const AdminBlogs = () => {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkUpdating, setBulkUpdating] = useState<BlogStatus | "delete" | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState<
+    BlogStatus | "delete" | null
+  >(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const requestIdRef = useRef(0);
 
@@ -164,20 +185,28 @@ const AdminBlogs = () => {
   };
 
   const remove = async (blog: Blog) => {
-    if (!blog.id || !window.confirm(`Delete “${blog.title}”? This cannot be undone.`)) return;
+    if (
+      !blog.id ||
+      !window.confirm(`Delete “${blog.title}”? This cannot be undone.`)
+    )
+      return;
     setDeleting(blog.id);
     try {
       await deleteBlog(blog.id);
       await Promise.all([loadPage(), loadCounts()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete the writing.");
+      setError(
+        err instanceof Error ? err.message : "Could not delete the writing.",
+      );
     } finally {
       setDeleting(null);
     }
   };
 
   const handleUploaded = (created: Blog[]) => {
-    setExistingSlugs((prev) => Array.from(new Set([...prev, ...created.map((item) => item.slug)])));
+    setExistingSlugs((prev) =>
+      Array.from(new Set([...prev, ...created.map((item) => item.slug)])),
+    );
     void loadCounts();
     const uploadedTab = created[0] ? TYPE_TO_TAB[created[0].type] : activeTab;
     if (uploadedTab !== activeTab) {
@@ -194,9 +223,14 @@ const AdminBlogs = () => {
 
   const selectedBlogs = blogs.filter((blog) => selectedIds.has(blog.id));
   const allSelected = blogs.length > 0 && selectedBlogs.length === blogs.length;
-  const someSelected = selectedBlogs.length > 0 && selectedBlogs.length < blogs.length;
-  const hasSelectedDrafts = selectedBlogs.some((blog) => blog.status === "draft");
-  const hasSelectedPublished = selectedBlogs.some((blog) => blog.status === "published");
+  const someSelected =
+    selectedBlogs.length > 0 && selectedBlogs.length < blogs.length;
+  const hasSelectedDrafts = selectedBlogs.some(
+    (blog) => blog.status === "draft",
+  );
+  const hasSelectedPublished = selectedBlogs.some(
+    (blog) => blog.status === "published",
+  );
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -263,7 +297,6 @@ const AdminBlogs = () => {
     <AdminLayout>
       <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Content</p>
           <h1 className="mt-2 font-heading text-5xl text-primary">Writings</h1>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -276,7 +309,11 @@ const AdminBlogs = () => {
               onChange={(e) => handleSearchChange(e.target.value)}
             />
           </div>
-          <Button type="button" variant="outline" onClick={() => void openBulkUpload()}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void openBulkUpload()}
+          >
             <Upload className="mr-2 h-4 w-4" />
             Bulk upload .txt
           </Button>
@@ -294,10 +331,16 @@ const AdminBlogs = () => {
               const config = TAB_CONFIG[tabKey];
               const tabCount = counts?.[config.type];
               return (
-                <TabsTrigger key={tabKey} value={tabKey} className="gap-2 px-4 py-2">
+                <TabsTrigger
+                  key={tabKey}
+                  value={tabKey}
+                  className="gap-2 px-4 py-2"
+                >
                   <span>{config.label}</span>
                   {tabCount !== undefined && (
-                    <span className="text-xs text-muted-foreground">({tabCount})</span>
+                    <span className="text-xs text-muted-foreground">
+                      ({tabCount})
+                    </span>
                   )}
                 </TabsTrigger>
               );
@@ -331,7 +374,8 @@ const AdminBlogs = () => {
           {selectedBlogs.length > 0 && (
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-primary/25 bg-primary/5 px-4 py-3">
               <p className="text-sm font-medium text-primary">
-                {selectedBlogs.length} {selectedBlogs.length === 1 ? "writing" : "writings"} selected
+                {selectedBlogs.length}{" "}
+                {selectedBlogs.length === 1 ? "writing" : "writings"} selected
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -341,7 +385,9 @@ const AdminBlogs = () => {
                   onClick={() => void applyBulkStatus("published")}
                 >
                   <Send className="mr-2 h-3.5 w-3.5" />
-                  {bulkUpdating === "published" ? "Publishing…" : "Publish selected"}
+                  {bulkUpdating === "published"
+                    ? "Publishing…"
+                    : "Publish selected"}
                 </Button>
                 <Button
                   type="button"
@@ -350,7 +396,9 @@ const AdminBlogs = () => {
                   disabled={Boolean(bulkUpdating) || !hasSelectedPublished}
                   onClick={() => void applyBulkStatus("draft")}
                 >
-                  {bulkUpdating === "draft" ? "Moving to draft…" : "Move to draft"}
+                  {bulkUpdating === "draft"
+                    ? "Moving to draft…"
+                    : "Move to draft"}
                 </Button>
                 <Button
                   type="button"
@@ -378,14 +426,18 @@ const AdminBlogs = () => {
           <div className="mt-6 overflow-hidden border border-border">
             <div className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-3 text-[10px] uppercase tracking-[0.18em] text-muted-foreground md:grid md:grid-cols-[28px_1fr_180px_120px_130px] md:gap-4">
               <Checkbox
-                checked={allSelected ? true : someSelected ? "indeterminate" : false}
+                checked={
+                  allSelected ? true : someSelected ? "indeterminate" : false
+                }
                 onCheckedChange={toggleSelectAll}
                 disabled={blogs.length === 0 || Boolean(bulkUpdating)}
                 aria-label="Select all on this page"
               />
               <span className="md:hidden">Select all on page</span>
               <span className="hidden md:inline">Writing</span>
-              <span className="hidden md:inline">{activeTab === "series" ? "Series" : "Date"}</span>
+              <span className="hidden md:inline">
+                {activeTab === "series" ? "Series" : "Date"}
+              </span>
               <span className="hidden md:inline">Status</span>
               <span className="hidden text-right md:inline">Actions</span>
             </div>
@@ -414,16 +466,22 @@ const AdminBlogs = () => {
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 shrink-0 text-primary/60" />
                         <h2 className="truncate font-heading text-xl text-primary">
-                          {blog.type === "note" ? blog.title : formatTitleCase(blog.title)}
+                          {blog.type === "note"
+                            ? blog.title
+                            : formatTitleCase(blog.title)}
                         </h2>
                       </div>
-                      <p className="mt-1 truncate text-xs text-muted-foreground">/read/{blog.slug}</p>
+                      <p className="mt-1 truncate text-xs text-muted-foreground">
+                        /read/{blog.slug}
+                      </p>
                     </div>
                   </div>
                   <span className="truncate text-xs text-muted-foreground">
                     {activeTab === "series"
                       ? [
-                          blog.seriesTitle ? formatTitleCase(blog.seriesTitle) : null,
+                          blog.seriesTitle
+                            ? formatTitleCase(blog.seriesTitle)
+                            : null,
                           blog.seriesPart ? `Part ${blog.seriesPart}` : null,
                         ]
                           .filter(Boolean)
@@ -431,7 +489,11 @@ const AdminBlogs = () => {
                       : blog.date}
                   </span>
                   <span>
-                    <Badge variant={blog.status === "published" ? "default" : "secondary"}>
+                    <Badge
+                      variant={
+                        blog.status === "published" ? "default" : "secondary"
+                      }
+                    >
                       {blog.status}
                     </Badge>
                   </span>
