@@ -1,6 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, ImagePlus, Save, Send, Eye } from "lucide-react";
+import {
+  ArrowLeft,
+  ExternalLink,
+  ImagePlus,
+  Save,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,11 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import AdminLayout from "@/components/AdminLayout";
 import LoadingState from "@/components/LoadingState";
-import BlogBody from "@/components/BlogBody";
 import { sanitizeHtml } from "@/lib/sanitize";
 import {
   createBlog,
@@ -29,6 +34,12 @@ import {
 } from "@/lib/blog";
 import { uploadBlogImage } from "@/lib/supabase";
 import { getBlogPreviewUrl, saveBlogPreviewDraft } from "@/lib/blog-preview";
+import {
+  clearEditorFormatting,
+  toggleEditorBlockTag,
+  type ToggleableBlockTag,
+} from "@/lib/editor-formatting";
+import { parseMarkdownTable } from "@/lib/text-formatter";
 
 const todayIso = () => new Date().toISOString();
 
@@ -38,6 +49,10 @@ const AdminEditor = () => {
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef<{ stack: string[]; index: number }>({
+    stack: [""],
+    index: 0,
+  });
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -88,10 +103,14 @@ const AdminEditor = () => {
   useEffect(() => {
     if (!editorRef.current || loading) return;
     const body = form.body || "";
-    editorRef.current.innerHTML =
-      /<\/?(p|h2|h3|strong|em|u|blockquote|ul|ol|li|a|img|br)(\s|>)/i.test(body)
+    const initialHtml =
+      /<\/?(p|h2|h3|strong|b|em|i|u|s|del|strike|blockquote|ul|ol|li|table|thead|tbody|tr|th|td|a|img|br)(\s|>)/i.test(
+        body,
+      )
         ? sanitizeHtml(body)
         : markdownToHtml(body);
+    editorRef.current.innerHTML = initialHtml;
+    historyRef.current = { stack: [initialHtml], index: 0 };
   }, [loading, id]);
 
   const set = <K extends keyof BlogInput>(key: K, value: BlogInput[K]) =>
@@ -136,7 +155,8 @@ const AdminEditor = () => {
       const payload = {
         ...form,
         slug,
-        excerpt: form.type === "article" ? form.excerpt : "",
+        excerpt:
+          form.type === "article" || form.type === "note" ? form.excerpt : "",
         status,
         published_at:
           status === "published" ? form.published_at || todayIso() : null,
@@ -172,26 +192,102 @@ const AdminEditor = () => {
     }
   };
 
-  const preview = useMemo(() => form.body, [form.body]);
-
   const openPreviewPage = () => {
     const previewKey = saveBlogPreviewDraft(form, id);
     const previewUrl = getBlogPreviewUrl(previewKey, id);
     window.open(previewUrl, "_blank", "noopener,noreferrer");
   };
 
+  const pushHistorySnapshot = (html: string) => {
+    const history = historyRef.current;
+    if (history.stack[history.index] === html) return;
+    const nextStack = history.stack.slice(0, history.index + 1);
+    nextStack.push(html);
+    if (nextStack.length > 200) nextStack.shift();
+    historyRef.current = {
+      stack: nextStack,
+      index: nextStack.length - 1,
+    };
+  };
+
+  const captureBeforeCommand = () => {
+    if (editorRef.current) {
+      pushHistorySnapshot(sanitizeHtml(editorRef.current.innerHTML));
+    }
+  };
+
+  const syncEditorBody = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const html = sanitizeHtml(editor.innerHTML);
+    set("body", html);
+    pushHistorySnapshot(html);
+  };
+
+  const applyRestoredHtml = (html: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.innerHTML = html;
+    editor.focus();
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    set("body", html);
+  };
+
+  const handleUndo = () => {
+    const history = historyRef.current;
+    if (history.index <= 0) return;
+    history.index -= 1;
+    applyRestoredHtml(history.stack[history.index]);
+  };
+
+  const handleRedo = () => {
+    const history = historyRef.current;
+    if (history.index >= history.stack.length - 1) return;
+    history.index += 1;
+    applyRestoredHtml(history.stack[history.index]);
+  };
+
   const exec = (command: string, value?: string) => {
+    captureBeforeCommand();
     editorRef.current?.focus();
     document.execCommand(command, false, value);
-    if (editorRef.current)
-      set("body", sanitizeHtml(editorRef.current.innerHTML));
+    syncEditorBody();
+  };
+
+  const formatNormalParagraph = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    captureBeforeCommand();
+    clearEditorFormatting(editor);
+    editor.focus();
+    syncEditorBody();
+  };
+
+  const toggleBlock = (tagName: ToggleableBlockTag) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    captureBeforeCommand();
+    if (!toggleEditorBlockTag(editor, tagName)) {
+      editor.focus();
+      document.execCommand("formatBlock", false, tagName);
+    } else {
+      editor.focus();
+    }
+    syncEditorBody();
   };
 
   const insertHtml = (html: string) => {
+    captureBeforeCommand();
     editorRef.current?.focus();
     document.execCommand("insertHTML", false, html);
-    if (editorRef.current)
-      set("body", sanitizeHtml(editorRef.current.innerHTML));
+    syncEditorBody();
   };
 
   const markdownToHtml = (markdown: string) => {
@@ -200,7 +296,15 @@ const AdminEditor = () => {
     const inline = (value: string) =>
       escape(value)
         .replace(/!\[([^\]]*)\]\(([^\s)]+)\)/g, '<img src="$2" alt="$1" />')
-        .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, '<a href="$2">$1</a>');
+        .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, '<a href="$2">$1</a>')
+        .replace(
+          /\*\*\*(\S(?:[\s\S]*?\S)?)\*\*\*/g,
+          "<strong><em>$1</em></strong>",
+        )
+        .replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(\S(?:[^\n*]*?\S)?)\*/g, "<em>$1</em>")
+        .replace(/\+\+(\S(?:[\s\S]*?\S)?)\+\+/g, "<u>$1</u>")
+        .replace(/~~(\S(?:[\s\S]*?\S)?)~~/g, "<s>$1</s>");
     return markdown
       .split(/\n\s*\n/)
       .map((block) => {
@@ -208,6 +312,7 @@ const AdminEditor = () => {
         if (!b) return "";
         if (b.startsWith("### ")) return `<h3>${inline(b.slice(4))}</h3>`;
         if (b.startsWith("## ")) return `<h2>${inline(b.slice(3))}</h2>`;
+        if (b.startsWith("# ")) return `<h2>${inline(b.slice(2))}</h2>`;
         if (b.split("\n").every((line) => line.startsWith("> ")))
           return `<blockquote><p>${inline(
             b
@@ -215,11 +320,38 @@ const AdminEditor = () => {
               .map((line) => line.slice(2))
               .join(" "),
           )}</p></blockquote>`;
-        if (b.split("\n").every((line) => line.startsWith("- ")))
+        if (
+          b
+            .split("\n")
+            .every((line) => line.startsWith("- ") || line.startsWith("* "))
+        )
           return `<ul>${b
             .split("\n")
             .map((line) => `<li>${inline(line.slice(2))}</li>`)
             .join("")}</ul>`;
+        if (b.split("\n").every((line) => /^\d+\.\s+/.test(line)))
+          return `<ol>${b
+            .split("\n")
+            .map((line) => `<li>${inline(line.replace(/^\d+\.\s+/, ""))}</li>`)
+            .join("")}</ol>`;
+        const table = parseMarkdownTable(b.split("\n"));
+        if (table) {
+          const head = `<thead><tr>${table.headers
+            .map((cell) => `<th>${inline(cell)}</th>`)
+            .join("")}</tr></thead>`;
+          const rows =
+            table.rows.length > 0
+              ? `<tbody>${table.rows
+                  .map(
+                    (row) =>
+                      `<tr>${table.headers
+                        .map((_, ci) => `<td>${inline(row[ci] ?? "")}</td>`)
+                        .join("")}</tr>`,
+                  )
+                  .join("")}</tbody>`
+              : "";
+          return `<table>${head}${rows}</table>`;
+        }
         return `<p>${inline(b).replace(/\n/g, "<br>")}</p>`;
       })
       .join("");
@@ -236,10 +368,10 @@ const AdminEditor = () => {
     <AdminLayout>
       <div className="mb-8 flex flex-wrap items-center gap-4">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/admin/blogs">
+          <Button variant="ghost" onClick={() => navigate(-1)}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             All writings
-          </Link>
+          </Button>
         </Button>
         <Badge variant={form.status === "published" ? "default" : "secondary"}>
           {form.status}
@@ -290,7 +422,7 @@ const AdminEditor = () => {
                   Public URL: /read/{form.slug || "your-slug"}
                 </p>
               </div>
-              {form.type === "article" && (
+              {(form.type === "article" || form.type === "note") && (
                 <div className="mt-6 space-y-2">
                   <Label htmlFor="excerpt">Excerpt</Label>
                   <Textarea
@@ -313,61 +445,12 @@ const AdminEditor = () => {
                     formatting.
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => insertMarkdown("## ", "", "Heading")}
-                  >
-                    H2
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => insertMarkdown("### ", "", "Heading")}
-                  >
-                    H3
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => insertMarkdown("> ", "", "Quote")}
-                  >
-                    Quote
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      insertMarkdown("[", "](https://example.com)", "Link text")
-                    }
-                  >
-                    Link
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => insertMarkdown("- ", "", "List item")}
-                  >
-                    List
-                  </Button>
-                </div>
               </div>
-              <Tabs defaultValue="write">
-                <TabsList>
-                  <TabsTrigger value="write">Write</TabsTrigger>
-                  <TabsTrigger value="preview">
-                    <Eye className="mr-2 h-4 w-4" />
-                    Preview
-                  </TabsTrigger>
-                </TabsList>
-                <TabsContent value="write" className="mt-4">
-                  <div className="mb-3 flex flex-wrap gap-1 rounded-t-md border border-b-0 border-border bg-muted/30 p-2">
+                  <div
+                    role="toolbar"
+                    aria-label="Formatting toolbar"
+                    className="sticky top-[var(--admin-header-height,5rem)] z-30 mb-3 flex flex-wrap gap-1 rounded-md border border-border bg-background/95 p-2 shadow-sm backdrop-blur-sm"
+                  >
                     <Button
                       type="button"
                       size="sm"
@@ -400,7 +483,26 @@ const AdminEditor = () => {
                       size="sm"
                       variant="outline"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => exec("formatBlock", "h2")}
+                      onClick={() => exec("strikeThrough")}
+                    >
+                      <s>S</s>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      title="Normal paragraph"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={formatNormalParagraph}
+                    >
+                      Paragraph
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => toggleBlock("h2")}
                     >
                       H2
                     </Button>
@@ -409,7 +511,7 @@ const AdminEditor = () => {
                       size="sm"
                       variant="outline"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => exec("formatBlock", "h3")}
+                      onClick={() => toggleBlock("h3")}
                     >
                       H3
                     </Button>
@@ -418,7 +520,7 @@ const AdminEditor = () => {
                       size="sm"
                       variant="outline"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => exec("formatBlock", "blockquote")}
+                      onClick={() => toggleBlock("blockquote")}
                     >
                       Quote
                     </Button>
@@ -448,7 +550,7 @@ const AdminEditor = () => {
                       size="sm"
                       variant="outline"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => exec("undo")}
+                      onClick={handleUndo}
                     >
                       Undo
                     </Button>
@@ -457,7 +559,7 @@ const AdminEditor = () => {
                       size="sm"
                       variant="outline"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => exec("redo")}
+                      onClick={handleRedo}
                     >
                       Redo
                     </Button>
@@ -467,25 +569,22 @@ const AdminEditor = () => {
                     ref={editorRef}
                     contentEditable
                     suppressContentEditableWarning
-                    onInput={(e) =>
-                      set("body", sanitizeHtml(e.currentTarget.innerHTML))
-                    }
+                    onInput={syncEditorBody}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+                        const key = e.key.toLowerCase();
+                        if (key === "z" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleUndo();
+                        } else if (key === "y" || (key === "z" && e.shiftKey)) {
+                          e.preventDefault();
+                          handleRedo();
+                        }
+                      }
+                    }}
                     data-placeholder="Begin writing…"
-                    className="min-h-[600px] rounded-b-md border border-border bg-background p-5 font-body text-base leading-8 outline-none focus:ring-2 focus:ring-ring [&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-5 [&_h2]:mb-4 [&_h2]:mt-8 [&_h2]:font-heading [&_h2]:text-3xl [&_h2]:text-primary [&_h3]:mb-3 [&_h3]:mt-6 [&_h3]:font-heading [&_h3]:text-2xl [&_h3]:text-primary [&_img]:my-6 [&_img]:max-h-[500px] [&_img]:w-full [&_img]:object-contain [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-5 [&_ul]:list-disc [&_ul]:pl-6"
+                    className="min-h-[600px] rounded-b-md border border-border bg-background p-5 font-body text-base leading-8 outline-none focus:ring-2 focus:ring-ring [&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-5 [&_del]:line-through [&_h2]:mb-4 [&_h2]:mt-8 [&_h2]:font-heading [&_h2]:text-3xl [&_h2]:text-primary [&_h3]:mb-3 [&_h3]:mt-6 [&_h3]:font-heading [&_h3]:text-2xl [&_h3]:text-primary [&_img]:my-6 [&_img]:max-h-[500px] [&_img]:w-full [&_img]:object-contain [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-5 [&_s]:line-through [&_table]:my-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted/40 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_u]:underline [&_ul]:list-disc [&_ul]:pl-6"
                   />
-                </TabsContent>
-                <TabsContent
-                  value="preview"
-                  className="mt-4 min-h-[600px] border border-border bg-background p-6 md:p-10"
-                >
-                  <div className="prose-reading">
-                    <BlogBody
-                      body={preview || "Nothing to preview yet."}
-                      titleCaseHeadings={form.type !== "note"}
-                    />
-                  </div>
-                </TabsContent>
-              </Tabs>
             </div>
           </section>
 
@@ -586,6 +685,7 @@ const AdminEditor = () => {
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void upload(file);
+                  e.target.value = "";
                 }}
               />
               {form.coverImageUrl && (
@@ -606,18 +706,33 @@ const AdminEditor = () => {
                 {uploading ? "Uploading…" : "Upload image"}
               </Button>
               {form.coverImageUrl && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="mt-2 w-full"
-                  onClick={() =>
-                    insertHtml(
-                      `<img src="${form.coverImageUrl}" alt="Cover image" />`,
-                    )
-                  }
-                >
-                  Insert image into content
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mt-2 w-full"
+                    onClick={() =>
+                      insertHtml(
+                        `<img src="${form.coverImageUrl}" alt="Cover image" />`,
+                      )
+                    }
+                  >
+                    Insert image into content
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mt-1 w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={uploading}
+                    onClick={() => {
+                      set("coverImageUrl", undefined);
+                      if (fileRef.current) fileRef.current.value = "";
+                    }}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Remove image
+                  </Button>
+                </>
               )}
             </div>
 

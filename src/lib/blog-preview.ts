@@ -98,7 +98,8 @@ export function blogInputToPreviewArticle(
     id: id || "preview",
     slug,
     title,
-    excerpt: form.type === "article" ? form.excerpt : "",
+    excerpt:
+      form.type === "article" || form.type === "note" ? form.excerpt : "",
     body: form.body.trim() ? form.body : "Nothing to preview yet.",
     type: form.type,
     date: form.published_at ? formatDate(form.published_at) : "Draft preview",

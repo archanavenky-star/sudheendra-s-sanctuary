@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import JSZip from "jszip";
 import BulkUploadDialog from "@/components/BulkUploadDialog";
 import { parseTxtToBlogInputs } from "@/lib/bulk-upload";
 
@@ -48,7 +49,7 @@ describe("BulkUploadDialog full-page drop zone", () => {
     fireEvent(window, createDropEvent("drop", [file]));
 
     await waitFor(() => {
-      expect(screen.getByDisplayValue("Quiet Mind")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("quiet mind")).toBeInTheDocument();
     });
   });
 
@@ -87,7 +88,7 @@ describe("BulkUploadDialog full-page drop zone", () => {
 
     const expected = [
       { label: "Article sample", file: "sample-article.txt", type: "article" as const, count: 1 },
-      { label: "Insight sample", file: "sample-insights.txt", type: "note" as const, count: 3 },
+      { label: "Insight sample", file: "sample-insights.txt", type: "note" as const, count: 1 },
       { label: "Series sample", file: "sample-series.txt", type: "series" as const, count: 1 },
     ];
 
@@ -106,12 +107,68 @@ describe("BulkUploadDialog full-page drop zone", () => {
         usedSlugs: new Set(),
       });
       expect(parsed).toHaveLength(item.count);
-      if (item.type === "article") {
+      if (item.type === "article" || item.type === "note") {
         expect(parsed[0].excerpt).not.toBe("");
         expect(parsed[0].body).not.toContain("Excerpt:");
       } else {
         expect(parsed.every((entry) => entry.excerpt === "")).toBe(true);
       }
     }
+  });
+
+  it("queues and sanitizes dropped .docx files alongside .txt files", async () => {
+    const zip = new JSZip();
+    zip.file(
+      "[Content_Types].xml",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+    );
+    zip.file(
+      "_rels/.rels",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+    );
+    zip.file(
+      "word/document.xml",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t># Morning Stillness</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Awareness rests easily.</w:t></w:r></w:p>
+  </w:body>
+</w:document>`,
+    );
+
+    const buffer = await zip.generateAsync({ type: "arraybuffer" });
+    const docxFile = new File([buffer], "morning-stillness.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    Object.defineProperty(docxFile, "arrayBuffer", {
+      value: async () => buffer,
+    });
+
+    render(
+      <MemoryRouter>
+        <BulkUploadDialog
+          open
+          onOpenChange={vi.fn()}
+          existingSlugs={[]}
+          onUploaded={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent(window, createDropEvent("drop", [docxFile]));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("morning stillness")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("morning-stillness")).toBeInTheDocument();
+    });
   });
 });

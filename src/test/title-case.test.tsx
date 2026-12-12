@@ -1,8 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import BlogBody from "@/components/BlogBody";
 import CollectionPage from "@/components/CollectionPage";
+import Notes from "@/pages/Notes";
+import ReadingPage from "@/pages/ReadingPage";
+import * as writingsHook from "@/hooks/use-writings";
 
 describe("Title Case headings across articles and series", () => {
   it("formats Markdown h1, h2, and h3 headings in BlogBody when titleCaseHeadings is enabled", () => {
@@ -59,5 +63,70 @@ describe("Title Case headings across articles and series", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Articles" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Water Finds Its Level" })).toBeInTheDocument();
+  });
+
+  it("formats insight titles and headings the same as articles in Notes and ReadingPage", () => {
+    vi.spyOn(writingsHook, "usePagedInsights").mockReturnValue({
+      data: {
+        items: [
+          {
+            id: "quiet-fragments-1",
+            slug: "quiet-fragments",
+            title: "quiet fragments",
+            body: "## holding lightly\n\nPresence remains.\n\n> Hold your name lightly.",
+            position: 1,
+          },
+        ],
+        totalCount: 1,
+        pageNumber: 1,
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof writingsHook.usePagedInsights>);
+
+    const queryClient = new QueryClient();
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/notes"]}>
+          <Notes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 2, name: "Quiet Fragments" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Holding Lightly" })).toBeInTheDocument();
+    expect(screen.getByText("Hold your name lightly.")).toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(writingsHook, "useWritings").mockReturnValue({
+      data: [
+        {
+          id: "n1",
+          slug: "quiet-fragments",
+          title: "quiet fragments",
+          excerpt: "On presence.",
+          body: "## holding lightly\n\nPresence remains.",
+          type: "note",
+          date: "12 December 2026",
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof writingsHook.useWritings>);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/read/quiet-fragments"]}>
+          <Routes>
+            <Route path="/read/:slug" element={<ReadingPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 1, name: "Quiet Fragments" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Holding Lightly" })).toBeInTheDocument();
   });
 });

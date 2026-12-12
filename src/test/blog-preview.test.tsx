@@ -84,6 +84,200 @@ describe("blog editor full-page preview", () => {
     expect(saved?.form.body).toContain("First light rests on snow.");
   });
 
+  it("strips all formatting and markdown with Paragraph and toggles H2 without adding p or br tags", () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/blogs/new"]}>
+        <Routes>
+          <Route path="/admin/blogs/new" element={<AdminEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const toolbar = screen.getByRole("toolbar", {
+      name: "Formatting toolbar",
+    });
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(toolbar.className).toContain("sticky");
+    expect(toolbar.className).toContain(
+      "top-[var(--admin-header-height,5rem)]",
+    );
+
+    const editor = document.getElementById("body")!;
+    editor.innerHTML =
+      '<h2><strong>## **Bold**</strong> <em>*italic*</em> <a href="https://example.com">link</a></h2>';
+
+    const selectNodeContents = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+
+    selectNodeContents(editor.querySelector("h2")!);
+    fireEvent.click(screen.getByRole("button", { name: "Paragraph" }));
+
+    expect(editor.innerHTML).toBe("Bold italic link");
+    expect(editor.querySelector("p")).toBeNull();
+    expect(editor.querySelector("br")).toBeNull();
+    expect(editor.querySelector("h2,strong,em,a")).toBeNull();
+
+    // Toggling H2 adds <h2> only and re-clicking H2 removes it without inserting <br> or <p>.
+    selectNodeContents(editor);
+    fireEvent.click(screen.getByRole("button", { name: "H2" }));
+    expect(editor.innerHTML).toBe("<h2>Bold italic link</h2>");
+    expect(editor.querySelector("br")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "H2" }));
+    expect(editor.innerHTML).toBe("Bold italic link");
+    expect(editor.querySelector("h2")).toBeNull();
+    expect(editor.querySelector("br")).toBeNull();
+    expect(editor.querySelector("p")).toBeNull();
+  });
+
+  it("strips inline and block markdown when Paragraph is clicked on plain markdown text", () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/blogs/new"]}>
+        <Routes>
+          <Route path="/admin/blogs/new" element={<AdminEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const editor = document.getElementById("body")!;
+    editor.textContent = "> **Quiet** ~~old~~ ++underline++ [note](https://example.com)";
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    fireEvent.click(screen.getByRole("button", { name: "Paragraph" }));
+
+    expect(editor.innerHTML).toBe("Quiet old underline note");
+    expect(editor.querySelector("p,br")).toBeNull();
+  });
+
+  it("preserves pre-existing br tags and supports Undo and Redo across formatting and typing", () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/blogs/new"]}>
+        <Routes>
+          <Route path="/admin/blogs/new" element={<AdminEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const editor = document.getElementById("body")!;
+    editor.innerHTML = "<h2><strong>Line one</strong><br>Line two</h2>";
+    fireEvent.input(editor);
+
+    const selectAllIn = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+
+    // Paragraph removes <h2> and <strong> while preserving the pre-existing <br>
+    selectAllIn(editor.querySelector("h2")!);
+    fireEvent.click(screen.getByRole("button", { name: "Paragraph" }));
+    expect(editor.innerHTML).toBe("Line one<br>Line two");
+
+    // Re-applying H2 then toggling off preserves the pre-existing <br>
+    selectAllIn(editor);
+    fireEvent.click(screen.getByRole("button", { name: "H2" }));
+    expect(editor.innerHTML).toBe("<h2>Line one<br>Line two</h2>");
+
+    fireEvent.click(screen.getByRole("button", { name: "H2" }));
+    expect(editor.innerHTML).toBe("Line one<br>Line two");
+
+    // Undo / Redo toolbar buttons step cleanly through formatting history
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(editor.innerHTML).toBe("<h2>Line one<br>Line two</h2>");
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(editor.innerHTML).toBe("Line one<br>Line two");
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(editor.innerHTML).toBe(
+      "<h2><strong>Line one</strong><br>Line two</h2>",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(editor.innerHTML).toBe("Line one<br>Line two");
+
+    // Keyboard Ctrl+Z / Ctrl+Y also trigger Undo / Redo
+    fireEvent.keyDown(editor, { key: "z", ctrlKey: true });
+    expect(editor.innerHTML).toBe(
+      "<h2><strong>Line one</strong><br>Line two</h2>",
+    );
+
+    fireEvent.keyDown(editor, { key: "y", ctrlKey: true });
+    expect(editor.innerHTML).toBe("Line one<br>Line two");
+  });
+
+  it("preserves paragraph structure and line breaks across 3 selected paragraphs on Paragraph click", () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/blogs/new"]}>
+        <Routes>
+          <Route path="/admin/blogs/new" element={<AdminEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const editor = document.getElementById("body")!;
+    editor.innerHTML =
+      "<p>First <strong>bold</strong><br>line</p><p><em>Second</em> paragraph</p><p>Third <u>underline</u></p>";
+    fireEvent.input(editor);
+
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    fireEvent.click(screen.getByRole("button", { name: "Paragraph" }));
+
+    expect(editor.innerHTML).toBe(
+      "<p>First bold<br>line</p><p>Second paragraph</p><p>Third underline</p>",
+    );
+  });
+
+  it("allows removing an existing cover image in AdminEditor", async () => {
+    vi.spyOn(blogLib, "getAdminBlog").mockResolvedValue({
+      id: "blog-with-cover",
+      slug: "mountain-dawn",
+      title: "Mountain Dawn",
+      excerpt: "Quiet morning",
+      body: "<p>Light arrives gently.</p>",
+      type: "article",
+      cover_image_url: "https://example.com/cover.jpg",
+      coverImageUrl: "https://example.com/cover.jpg",
+      date: "Draft",
+      status: "draft",
+    });
+
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+
+    render(
+      <MemoryRouter initialEntries={["/admin/blogs/blog-with-cover/edit"]}>
+        <Routes>
+          <Route path="/admin/blogs/:id/edit" element={<AdminEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByAltText("Cover preview")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /remove image/i }));
+    expect(screen.queryByAltText("Cover preview")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /preview page/i }));
+    const previewUrl = String(openSpy.mock.calls[0][0]);
+    const key = new URLSearchParams(previewUrl.split("?")[1]).get("key")!;
+    expect(loadBlogPreviewDraft(key)?.form.coverImageUrl).toBeUndefined();
+  });
+
   it("renders AdminPreview inside SiteLayout matching the public ReadingPage", () => {
     vi.spyOn(writingsHook, "useWritings").mockReturnValue({
       data: [],

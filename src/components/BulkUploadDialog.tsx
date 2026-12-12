@@ -19,8 +19,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { slugify, type Blog, type BlogInput, type BlogType } from "@/lib/blog";
 import {
   bulkCreateDrafts,
-  isTxtFile,
+  isDocxFile,
+  isSupportedBulkFile,
   makeUniqueSlug,
+  parseDocxToBlogInputs,
   parseTxtToBlogInputs,
 } from "@/lib/bulk-upload";
 
@@ -39,6 +41,7 @@ interface QueueItem {
   rawText?: string;
   input: BlogInput;
   slugEdited: boolean;
+  autoFormat: boolean;
   status: QueueStatus;
   error?: string;
   createdBlog?: Blog;
@@ -74,29 +77,57 @@ const BulkUploadDialog = ({
       ...extraItems.map((item) => item.input.slug).filter(Boolean),
     ]);
 
+  const readFileArrayBuffer = async (file: File): Promise<ArrayBuffer> => {
+    if (typeof file.arrayBuffer === "function") {
+      return file.arrayBuffer();
+    }
+    return new Response(file).arrayBuffer();
+  };
+
   const addFiles = async (fileList: FileList | File[]) => {
     const incoming = Array.from(fileList);
     if (incoming.length === 0) return;
 
-    const skippedNonTxt: string[] = [];
+    const skippedUnsupported: string[] = [];
     const skippedEmpty: string[] = [];
     const usedSlugs = buildUsedSlugs();
+    const usedCoverImages = new Set(
+      items.map((item) => item.input.coverImageUrl).filter(Boolean) as string[],
+    );
     const added: QueueItem[] = [];
 
     for (const file of incoming) {
-      if (!isTxtFile(file)) {
-        skippedNonTxt.push(file.name);
+      if (!isSupportedBulkFile(file)) {
+        skippedUnsupported.push(file.name);
         continue;
       }
 
       try {
-        const text = await file.text();
-        const parsedList = parseTxtToBlogInputs(file.name, text, {
-          type: defaultType,
-          authorName,
-          seriesTitle,
-          usedSlugs,
-        });
+        let rawText: string;
+        let parsedList: BlogInput[];
+
+        if (isDocxFile(file)) {
+          const buffer = await readFileArrayBuffer(file);
+          const parsedDocx = await parseDocxToBlogInputs(file.name, buffer, {
+            type: defaultType,
+            authorName,
+            seriesTitle,
+            usedSlugs,
+            usedCoverImages,
+          });
+          rawText = parsedDocx.rawText;
+          parsedList = parsedDocx.inputs;
+        } else {
+          rawText = await file.text();
+          parsedList = parseTxtToBlogInputs(file.name, rawText, {
+            type: defaultType,
+            authorName,
+            seriesTitle,
+            usedSlugs,
+            usedCoverImages,
+          });
+        }
+
         parsedList.forEach((parsed, index) => {
           added.push({
             id: crypto.randomUUID(),
@@ -105,9 +136,10 @@ const BulkUploadDialog = ({
                 ? `${file.name} · Insight ${index + 1} of ${parsedList.length}`
                 : file.name,
             sourceFilename: file.name,
-            rawText: parsedList.length === 1 ? text : undefined,
+            rawText: parsedList.length === 1 ? rawText : undefined,
             input: parsed,
             slugEdited: false,
+            autoFormat: true,
             status: "ready",
           });
         });
@@ -121,11 +153,11 @@ const BulkUploadDialog = ({
     }
 
     const messages: string[] = [];
-    if (skippedNonTxt.length > 0) {
-      messages.push(`Skipped non-.txt files: ${skippedNonTxt.join(", ")}`);
+    if (skippedUnsupported.length > 0) {
+      messages.push(`Skipped unsupported files (use .txt or .docx): ${skippedUnsupported.join(", ")}`);
     }
     if (skippedEmpty.length > 0) {
-      messages.push(`Skipped empty files: ${skippedEmpty.join(", ")}`);
+      messages.push(`Skipped empty or unreadable files: ${skippedEmpty.join(", ")}`);
     }
     setNotice(messages.length > 0 ? messages.join(" · ") : null);
   };
@@ -239,6 +271,7 @@ const BulkUploadDialog = ({
           sourceFilename: item.sourceFilename,
           input: parsed,
           slugEdited: false,
+          autoFormat: item.autoFormat,
           status: "ready",
         }));
       }
@@ -247,7 +280,11 @@ const BulkUploadDialog = ({
           {
             ...item,
             slugEdited: false,
-            input: parsedList[0],
+            input: {
+              ...parsedList[0],
+              coverImageUrl:
+                item.input.coverImageUrl || parsedList[0].coverImageUrl,
+            },
           },
         ];
       }
@@ -259,7 +296,10 @@ const BulkUploadDialog = ({
         input: {
           ...item.input,
           type: nextType,
-          excerpt: nextType === "article" ? item.input.excerpt : "",
+          excerpt:
+            nextType === "article" || nextType === "note"
+              ? item.input.excerpt
+              : "",
           seriesTitle: nextType === "series" ? seriesTitle.trim() || undefined : undefined,
           seriesPart: nextType === "series" ? item.input.seriesPart : undefined,
           seriesTotalParts: nextType === "series" ? item.input.seriesTotalParts : undefined,
@@ -350,6 +390,7 @@ const BulkUploadDialog = ({
       return {
         id: item.id,
         filename: item.filename,
+        autoFormat: item.autoFormat,
         input: { ...item.input, slug: uniqueSlug, status: "draft" as const, published_at: null },
       };
     });
@@ -413,7 +454,7 @@ const BulkUploadDialog = ({
             <div className="flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary/5 text-center shadow-2xl">
               <Upload className="h-10 w-10 text-primary" />
               <p className="mt-4 font-heading text-3xl text-primary">
-                Drop <code>.txt</code> files anywhere
+                Drop <code>.txt</code> or <code>.docx</code> files anywhere
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 Release to queue your files as drafts
@@ -427,7 +468,7 @@ const BulkUploadDialog = ({
         <DialogHeader>
           <DialogTitle className="font-heading text-3xl text-primary">Bulk upload drafts</DialogTitle>
           <DialogDescription>
-            Select multiple <code>.txt</code> files. Each file (or each insight inside a multi-insight file) is formatted and saved to Supabase as a draft.
+            Select multiple <code>.txt</code> or <code>.docx</code> files. Each file is parsed cleanly, auto-formatted, and saved to Supabase as a draft.
           </DialogDescription>
         </DialogHeader>
 
@@ -471,7 +512,7 @@ const BulkUploadDialog = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".txt,text/plain"
+          accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           multiple
           className="hidden"
           onChange={(e) => {
@@ -496,10 +537,10 @@ const BulkUploadDialog = ({
         >
           <Upload className="h-6 w-6 text-primary/70" />
           <p className="mt-2 text-sm font-medium text-foreground">
-            Drop <code>.txt</code> files anywhere on the page, or click here to browse
+            Drop <code>.txt</code> or <code>.docx</code> files anywhere on the page, or click here to browse
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Titles are read from a leading <code># Heading</code> (followed by optional <code>Excerpt:</code> for articles) or the filename. All items are saved as drafts.
+            Titles are taken from each file’s name (with optional leading <code>Excerpt:</code> for articles and insights). All items are saved as drafts.
           </p>
         </div>
 

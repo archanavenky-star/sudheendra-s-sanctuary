@@ -15,10 +15,23 @@ import PageMeta from "@/components/PageMeta";
 import CollectionHeader from "@/components/CollectionHeader";
 import { Button } from "@/components/ui/button";
 import ShareWriting from "@/components/ShareWriting";
+import BlogBody from "@/components/BlogBody";
+import { formatTitleCase } from "@/lib/text-formatter";
 import parchment from "@/assets/insights-parchment.jpg";
 
 const openingFor = (body: string) => {
-  const words = body.split(/\s+/);
+  const plain = body
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s?/gm, "")
+    .replace(/^[-*]\s+/gm, "")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\+\+([^+]+)\+\+/g, "$1")
+    .replace(/[*_`~]/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = plain.split(/\s+/).filter(Boolean);
   return `${words.slice(0, 17).join(" ")}${words.length > 17 ? "…" : ""}`;
 };
 
@@ -417,7 +430,9 @@ const Notes = () => {
                                   {String(insight.position).padStart(2, "0")}
                                 </span>
                                 <span className="block text-sm leading-6">
-                                  {openingFor(insight.body)}
+                                  {insight.title
+                                    ? formatTitleCase(insight.title)
+                                    : openingFor(insight.body)}
                                 </span>
                               </span>
                             </Button>
@@ -467,9 +482,17 @@ const Notes = () => {
                     key={selectedInsight?.id ?? selectedIndex}
                     className="content-enter max-w-[680px] lg:min-h-0 lg:flex-1 lg:overflow-hidden"
                   >
-                    <p className="font-heading text-2xl leading-[1.65] text-foreground md:text-3xl md:leading-[1.6]">
-                      {selectedInsight?.body}
-                    </p>
+                    {selectedInsight?.title && (
+                      <h2 className="mb-6 font-heading text-3xl font-medium leading-tight text-primary md:text-4xl">
+                        {formatTitleCase(selectedInsight.title)}
+                      </h2>
+                    )}
+                    <div className="prose-reading">
+                      <BlogBody
+                        body={selectedInsight?.body ?? ""}
+                        titleCaseHeadings
+                      />
+                    </div>
                   </article>
                 </div>
               </div>

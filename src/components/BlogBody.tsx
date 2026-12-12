@@ -35,7 +35,7 @@ export default function BlogBody({
   body: string;
   titleCaseHeadings?: boolean;
 }) {
-  const looksLikeHtml = /<\/?(p|h2|h3|strong|em|u|blockquote|ul|ol|li|a|img|br|pre|code)(\s|>)/i.test(body);
+  const looksLikeHtml = /<\/?(p|h2|h3|strong|b|em|i|u|s|del|strike|blockquote|ul|ol|li|table|thead|tbody|tr|th|td|a|img|br|pre|code)(\s|>)/i.test(body);
   if (!looksLikeHtml) {
     return <MarkdownRenderer body={body} titleCaseHeadings={titleCaseHeadings} />;
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import ReadingPage from "@/pages/ReadingPage";
@@ -141,5 +141,95 @@ describe("ReadingPage bottom Previous and Next buttons", () => {
     expect(prevLink).toHaveTextContent("Part 1");
     expect(nextLink).toHaveAttribute("href", "/read/river-part-3");
     expect(nextLink).toHaveTextContent("Part 3");
+  });
+
+  it("reaches 100% reading progress when the text content body finishes", () => {
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      writable: true,
+      value: 800,
+    });
+    let scrollY = 0;
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: () => scrollY,
+    });
+
+    const { container } = renderAtSlug("second-article");
+    const contentBody = container.querySelector(".prose-reading") as HTMLElement;
+    const bar = container.querySelector(".fixed.top-0 .bg-primary") as HTMLElement;
+
+    // Header + body spans 200px..2000px (bottom = 2000), while footer/nav continue past 2600px
+    contentBody.getBoundingClientRect = () =>
+      ({
+        top: 200 - scrollY,
+        bottom: 2000 - scrollY,
+        height: 1800,
+        left: 0,
+        right: 800,
+        width: 800,
+        x: 0,
+        y: 200 - scrollY,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    scrollY = 0;
+    fireEvent.scroll(window);
+    expect(bar.style.width).toBe("0%");
+
+    // Halfway through the body scroll span (max = 2000 - 800 = 1200)
+    scrollY = 600;
+    fireEvent.scroll(window);
+    expect(bar.style.width).toBe("50%");
+
+    // Bottom of text content body enters viewport bottom -> 100% even before footer/nav
+    scrollY = 1200;
+    fireEvent.scroll(window);
+    expect(bar.style.width).toBe("100%");
+
+    // Scrolling further into navigation and footer stays at 100%
+    scrollY = 1800;
+    fireEvent.scroll(window);
+    expect(bar.style.width).toBe("100%");
+  });
+
+  it("marks a series part finished when scrolling reaches the end of contentRef", () => {
+    window.localStorage.clear();
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      writable: true,
+      value: 800,
+    });
+    let scrollY = 0;
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: () => scrollY,
+    });
+
+    const { container } = renderAtSlug("river-part-2");
+    const contentBody = container.querySelector(".prose-reading") as HTMLElement;
+
+    contentBody.getBoundingClientRect = () =>
+      ({
+        top: 200 - scrollY,
+        bottom: 2000 - scrollY,
+        height: 1800,
+        left: 0,
+        right: 800,
+        width: 800,
+        x: 0,
+        y: 200 - scrollY,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    scrollY = 600; // content bottom is 1400 > 800
+    fireEvent.scroll(window);
+    expect(window.localStorage.getItem("iatw-series-progress")).toBeNull();
+
+    scrollY = 1200; // content bottom is 800 <= 800
+    fireEvent.scroll(window);
+    expect(
+      JSON.parse(window.localStorage.getItem("iatw-series-progress") ?? "{}"),
+    ).toEqual({ "Mountain Rivers": 2 });
   });
 });

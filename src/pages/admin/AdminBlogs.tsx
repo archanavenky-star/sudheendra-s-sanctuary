@@ -315,7 +315,7 @@ const AdminBlogs = () => {
             onClick={() => void openBulkUpload()}
           >
             <Upload className="mr-2 h-4 w-4" />
-            Bulk upload .txt
+            Bulk upload .txt / .docx
           </Button>
         </div>
       </div>
@@ -466,9 +466,7 @@ const AdminBlogs = () => {
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 shrink-0 text-primary/60" />
                         <h2 className="truncate font-heading text-xl text-primary">
-                          {blog.type === "note"
-                            ? blog.title
-                            : formatTitleCase(blog.title)}
+                          {formatTitleCase(blog.title)}
                         </h2>
                       </div>
                       <p className="mt-1 truncate text-xs text-muted-foreground">

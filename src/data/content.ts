@@ -46,12 +46,15 @@ export interface SeriesGroup {
 
 export interface InsightBlock {
   id: string;
+  slug?: string;
+  title?: string;
+  excerpt?: string;
   body: string;
   position: number;
 }
 
 export interface NotesBatchResult {
-  rows: Array<{ slug: string; body: string }>;
+  rows: Array<{ slug: string; title?: string; excerpt?: string; body: string }>;
   totalRows: number;
 }
 
@@ -264,7 +267,7 @@ export async function fetchPublishedNotesBatch(
   const start = batchIndex * batchSize;
   const { data, error, count } = await supabase
     .from("blogs")
-    .select("slug, body", { count: "exact" })
+    .select("slug, title, excerpt, body", { count: "exact" })
     .eq("status", "published")
     .eq("type", "note")
     .order("published_at", { ascending: false, nullsFirst: false })
@@ -277,9 +280,16 @@ export async function fetchPublishedNotesBatch(
 
   return {
     rows: (
-      (data as Array<{ slug: string; body: string | null }> | null) ?? []
+      (data as Array<{
+        slug: string;
+        title?: string | null;
+        excerpt?: string | null;
+        body: string | null;
+      }> | null) ?? []
     ).map((row) => ({
       slug: row.slug,
+      title: row.title ?? undefined,
+      excerpt: row.excerpt ?? undefined,
       body: row.body ?? "",
     })),
     totalRows: count ?? 0,
@@ -288,16 +298,17 @@ export async function fetchPublishedNotesBatch(
 
 function appendNoteRowBlocks(
   target: InsightBlock[],
-  row: { slug: string; body: string },
+  row: { slug: string; title?: string; excerpt?: string; body: string },
 ) {
-  row.body.split("\n\n").forEach((rawPart, paragraphIndex) => {
-    const cleaned = rawPart.trim().replace(/^>\s*/, "");
-    if (!cleaned) return;
-    target.push({
-      id: `${row.slug}-${paragraphIndex + 1}`,
-      body: cleaned,
-      position: target.length + 1,
-    });
+  const body = row.body.trim();
+  if (!body) return;
+  target.push({
+    id: `${row.slug}-1`,
+    slug: row.slug,
+    title: row.title?.trim() || undefined,
+    excerpt: row.excerpt?.trim() || undefined,
+    body,
+    position: target.length + 1,
   });
 }
 
@@ -326,7 +337,9 @@ export async function fetchPublishedInsightsPage(
     }
 
     if (insightId && matchedIndex === -1) {
-      matchedIndex = blocks.findIndex((block) => block.id === insightId);
+      matchedIndex = blocks.findIndex(
+        (block) => block.id === insightId || block.slug === insightId,
+      );
     }
 
     const reachedEnd = batch.rows.length === 0 || loadedRows >= totalRows;

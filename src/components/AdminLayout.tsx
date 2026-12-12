@@ -1,16 +1,48 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LogOut, Plus, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAdminAuth } from "@/hooks/use-admin-auth";
 
-const AdminLayout = ({ children }: { children: React.ReactNode }) => {
+const AdminLayout = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   const { session, logout } = useAdminAuth();
   const isBlogs = location.pathname === "/admin/blogs";
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      const next = Math.round(el.getBoundingClientRect().height);
+      if (next > 0) setHeaderHeight(next);
+    };
+
+    updateHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
+  }, []);
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/95 backdrop-blur-sm">
+    <div
+      className="min-h-screen bg-background"
+      style={
+        headerHeight !== null
+          ? ({ "--admin-header-height": `${headerHeight}px` } as CSSProperties)
+          : undefined
+      }
+    >
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 border-b border-border/70 bg-background/95 backdrop-blur-sm"
+      >
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-4 md:px-10">
           <div>
             <Link to="/" className="font-heading text-2xl text-primary">I Am The World</Link>

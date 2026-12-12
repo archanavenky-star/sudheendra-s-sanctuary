@@ -10,7 +10,7 @@ export type FormatStyle = "auto" | "h2" | "h3" | "paragraph" | "quote";
 const LIST_ITEM_RE = /^\s*(?:\d+[.)]\s+|[-*+\u2022\u2610\u2611\u2612]\s+)/;
 const ORDERED_LIST_ITEM_RE = /^\s*\d+[.)]\s+/;
 const SUBSECTION_RE = /^\d+\.\d+(?:\.\d+)*\b/;
-const SENTENCE_END_RE = /[.!?,;]["'\u201d\u2019)\]]*$/;
+const SENTENCE_END_RE = /[.!?,;]["'\u201d\u2019)\]*~+]*$/;
 const HORIZONTAL_RULE_RE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const SETEXT_UNDERLINE_RE = /^\s{0,3}(=+|-+)\s*$/;
 const FENCE_OPEN_RE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
@@ -225,7 +225,8 @@ function isHeadingCandidate(line: string, nextLine: string | null): boolean {
   if (DEVANAGARI_OR_OM_RE.test(line)) return false;
   if (line.includes("|")) return false;
 
-  if (isLowercaseChar(Array.from(line)[0])) return false;
+  const strippedMarkers = line.replace(/^(?:\*{1,3}|~~|\+\+)/, "");
+  if (isLowercaseChar(Array.from(strippedMarkers)[0])) return false;
 
   if (line.length > 70 || line.split(/\s+/).length > 8) return false;
 
@@ -667,4 +668,49 @@ export function formatText(text: string, style: string = "auto"): string {
   }
 
   return FORMATTERS[normalizedStyle](text);
+}
+
+const PIPE_TABLE_SEPARATOR_RE =
+  /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+function splitMarkdownTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  const cells: string[] = [];
+  let current = "";
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (trimmed[i] === "\\" && trimmed[i + 1] === "|") {
+      current += "|";
+      i += 1;
+      continue;
+    }
+    if (trimmed[i] === "|") {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += trimmed[i];
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+/**
+ * Parses a Markdown pipe-table block into header and body cell rows, or null if not a table.
+ */
+export function parseMarkdownTable(
+  lines: string[],
+): { headers: string[]; rows: string[][] } | null {
+  if (lines.length < 2) return null;
+  if (!lines[0].includes("|") || !PIPE_TABLE_SEPARATOR_RE.test(lines[1])) {
+    return null;
+  }
+  const headers = splitMarkdownTableRow(lines[0]);
+  if (headers.length === 0) return null;
+
+  const rows = lines
+    .slice(2)
+    .filter((line) => line.includes("|"))
+    .map(splitMarkdownTableRow);
+
+  return { headers, rows };
 }

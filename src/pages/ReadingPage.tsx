@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useParams, Link, useLocation } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import ReaderWatermark from "@/components/ReaderWatermark";
@@ -28,6 +28,7 @@ export const ReadingArticleView = ({
   isPreview = false,
 }: ReadingArticleViewProps) => {
   const location = useLocation();
+  const contentRef = useRef<HTMLDivElement>(null);
   const { progress, markFinished } = useSeriesProgress();
 
   const seriesArticles = useMemo(() => {
@@ -52,15 +53,21 @@ export const ReadingArticleView = ({
     )
       return;
     const completeAtEnd = () => {
-      const nearEnd =
-        window.scrollY + window.innerHeight >=
-        document.documentElement.scrollHeight - 240;
-      if (nearEnd)
+      const content = contentRef.current;
+      if (!content) return;
+      const rect = content.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      if (rect.bottom + 75 <= window.innerHeight) {
         markFinished(article.seriesTitle ?? "", article.seriesPart ?? 0);
+      }
     };
     window.addEventListener("scroll", completeAtEnd, { passive: true });
+    window.addEventListener("resize", completeAtEnd);
     completeAtEnd();
-    return () => window.removeEventListener("scroll", completeAtEnd);
+    return () => {
+      window.removeEventListener("scroll", completeAtEnd);
+      window.removeEventListener("resize", completeAtEnd);
+    };
   }, [article, isPreview, markFinished]);
 
   const currentSeriesIndex = seriesArticles.findIndex(
@@ -90,12 +97,9 @@ export const ReadingArticleView = ({
   const labelForWriting = (item: Article) =>
     article.type === "series" && item.seriesPart
       ? `Part ${item.seriesPart}`
-      : item.type === "note"
-        ? item.title
-        : formatTitleCase(item.title);
+      : formatTitleCase(item.title);
 
-  const displayTitle =
-    article.type === "note" ? article.title : formatTitleCase(article.title);
+  const displayTitle = formatTitleCase(article.title);
 
   return (
     <>
@@ -103,7 +107,7 @@ export const ReadingArticleView = ({
         title={isPreview ? `Preview: ${displayTitle}` : displayTitle}
         description={article.excerpt || article.body.slice(0, 155)}
       />
-      <ReadingProgress />
+      <ReadingProgress key={article.slug} targetRef={contentRef} />
       <ReaderWatermark type={article.type} />
       <article className="relative z-10 mx-auto max-w-[1440px] px-6 md:px-12 xl:px-20">
         <header className="relative grid overflow-hidden border-b border-border py-10 md:grid-cols-12 md:py-14">
@@ -114,15 +118,9 @@ export const ReadingArticleView = ({
               url={`${location.pathname}${location.search}`}
               className="absolute right-0 top-0 z-10"
             />
-            {article.type !== "note" ? (
-              <h1 className="max-w-4xl pr-14 font-heading text-4xl font-medium leading-[1.12] text-primary md:text-5xl lg:text-6xl">
-                {displayTitle}
-              </h1>
-            ) : (
-              <h1 className="max-w-3xl pr-14 font-heading text-3xl italic leading-relaxed text-primary md:text-4xl">
-                An insight for quiet contemplation
-              </h1>
-            )}
+            <h1 className="max-w-4xl pr-14 font-heading text-4xl font-medium leading-[1.12] text-primary md:text-5xl lg:text-6xl">
+              {displayTitle}
+            </h1>
             {article.type === "series" && article.seriesPart && (
               <p className="mt-5 font-heading text-lg text-foreground">
                 Part {article.seriesPart} of {article.seriesTotalParts}
@@ -170,11 +168,11 @@ export const ReadingArticleView = ({
               </div>
             )}
           </aside>
-          <div className="prose-reading md:col-span-7 md:col-start-4 md:mx-0">
-            <BlogBody
-              body={article.body}
-              titleCaseHeadings={article.type !== "note"}
-            />
+          <div
+            ref={contentRef}
+            className="prose-reading md:col-span-7 md:col-start-4 md:mx-0"
+          >
+            <BlogBody body={article.body} titleCaseHeadings />
           </div>
         </div>
 
