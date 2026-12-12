@@ -164,6 +164,7 @@ const SiteLayout = ({
             {/* <WritingSearch /> */}
             <ShareWriting
               title={readingArticle?.title ?? "I Am The World"}
+              url={`${location.pathname}${location.search}`}
               className="shrink-0"
             />
             <Sheet>

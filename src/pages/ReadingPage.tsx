@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useLocation } from "react-router-dom";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import ReadingProgress from "@/components/ReadingProgress";
 import SeriesIndex from "@/components/SeriesIndex";
@@ -26,6 +26,7 @@ export const ReadingArticleView = ({
   writings,
   isPreview = false,
 }: ReadingArticleViewProps) => {
+  const location = useLocation();
   const { progress, markFinished } = useSeriesProgress();
 
   const seriesArticles = useMemo(() => {
@@ -101,7 +102,11 @@ export const ReadingArticleView = ({
         <header className="relative grid overflow-hidden border-b border-border py-10 md:grid-cols-12 md:py-14">
           <FadedCoverBackground article={article} />
           <div className="relative z-10 md:col-span-8 md:col-start-4">
-            <ShareWriting title={displayTitle} className="absolute right-0 top-0" />
+            <ShareWriting
+              title={displayTitle}
+              url={`${location.pathname}${location.search}`}
+              className="absolute right-0 top-0 z-10"
+            />
             {article.type !== "note" ? (
               <h1 className="max-w-4xl pr-14 font-heading text-4xl font-medium leading-[1.12] text-primary md:text-5xl lg:text-6xl">
                 {displayTitle}

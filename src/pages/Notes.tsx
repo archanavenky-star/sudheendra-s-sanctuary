@@ -13,7 +13,6 @@ import InsightsEmblem from "@/components/InsightsEmblem";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import PageMeta from "@/components/PageMeta";
 import CollectionHeader from "@/components/CollectionHeader";
-import PagePagination from "@/components/PagePagination";
 import { Button } from "@/components/ui/button";
 import ShareWriting from "@/components/ShareWriting";
 import parchment from "@/assets/insights-parchment.jpg";
@@ -62,21 +61,6 @@ const Notes = () => {
   const selectedIndex = Math.max(0, matchedIndex);
   const selectedInsight = insightBlocks[selectedIndex];
 
-  const scrollAfterSelection = useCallback(() => {
-    const behavior: ScrollBehavior = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches
-      ? "auto"
-      : "smooth";
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      window.requestAnimationFrame(() =>
-        readingPanel.current?.scrollIntoView({ behavior, block: "start" }),
-      );
-    } else {
-      window.scrollTo({ top: 0, left: 0, behavior });
-    }
-  }, []);
-
   const changePage = useCallback(
     (nextPage: number, edge: "first" | "last" = "first") => {
       const clamped = Math.max(1, Math.min(nextPage, pageCount));
@@ -89,18 +73,12 @@ const Notes = () => {
         else next.set("page", String(clamped));
         return next;
       });
-      const behavior: ScrollBehavior = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches
-        ? "auto"
-        : "smooth";
-      window.scrollTo({ top: 0, left: 0, behavior });
     },
     [pageCount, setSearchParams],
   );
 
   const selectInsight = useCallback(
-    (index: number, scroll = true) => {
+    (index: number) => {
       const insight = insightBlocks[index];
       if (!insight) return;
       setSearchParams(
@@ -113,9 +91,8 @@ const Notes = () => {
         },
         { replace: true },
       );
-      if (scroll) scrollAfterSelection();
     },
-    [activePage, insightBlocks, scrollAfterSelection, setSearchParams],
+    [activePage, insightBlocks, setSearchParams],
   );
 
   const goToPreviousInsight = useCallback(() => {
@@ -216,6 +193,14 @@ const Notes = () => {
         : "Insights",
     [selectedInsight, totalCount],
   );
+
+  const shareUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (activePage > 1) params.set("page", String(activePage));
+    if (selectedInsight?.id) params.set("insight", selectedInsight.id);
+    const query = params.toString();
+    return query ? `/notes?${query}` : "/notes";
+  }, [activePage, selectedInsight?.id]);
 
   const isFirstOverall = activePage <= 1 && selectedIndex === 0;
   const isLastOverall =
@@ -378,7 +363,10 @@ const Notes = () => {
             className="relative my-10 md:my-16"
             style={
               stickyMetrics
-                ? { minHeight: stickyMetrics.sectionHeight + stickyMetrics.extraScroll }
+                ? {
+                    minHeight:
+                      stickyMetrics.sectionHeight + stickyMetrics.extraScroll,
+                  }
                 : undefined
             }
           >
@@ -409,91 +397,82 @@ const Notes = () => {
                       className="divide-y divide-primary/15 lg:min-h-0 lg:flex-1 lg:overflow-hidden"
                       aria-label="Insight openings"
                     >
-                    {insightBlocks.map((insight, index) => {
-                      const isSelected = index === selectedIndex;
-                      return (
-                        <li key={insight.id} className="py-3">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={() => selectInsight(index, true)}
-                            aria-pressed={isSelected}
-                            className={`min-h-11 h-auto w-full justify-start whitespace-normal rounded-none px-0 py-1 text-left font-body font-normal hover:bg-transparent ${
-                              isSelected
-                                ? "text-primary"
-                                : "text-foreground/75 hover:text-primary"
-                            }`}
-                          >
-                            <span className="grid w-full grid-cols-[32px_1fr] gap-3">
-                              <span className="pt-0.5 font-heading text-sm italic text-primary/55">
-                                {String(insight.position).padStart(2, "0")}
+                      {insightBlocks.map((insight, index) => {
+                        const isSelected = index === selectedIndex;
+                        return (
+                          <li key={insight.id} className="py-3">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => selectInsight(index)}
+                              aria-pressed={isSelected}
+                              className={`min-h-11 h-auto w-full justify-start whitespace-normal rounded-none px-0 py-1 text-left font-body font-normal hover:bg-transparent ${
+                                isSelected
+                                  ? "text-primary"
+                                  : "text-foreground/75 hover:text-primary"
+                              }`}
+                            >
+                              <span className="grid w-full grid-cols-[32px_1fr] gap-3">
+                                <span className="pt-0.5 font-heading text-sm italic text-primary/55">
+                                  {String(insight.position).padStart(2, "0")}
+                                </span>
+                                <span className="block text-sm leading-6">
+                                  {openingFor(insight.body)}
+                                </span>
                               </span>
-                              <span className="block text-sm leading-6">
-                                {openingFor(insight.body)}
-                              </span>
-                            </span>
-                          </Button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-                <PagePagination
-                  page={activePage}
-                  pageCount={pageCount}
-                  onPageChange={(nextPage) => changePage(nextPage, "first")}
-                  className="mt-4 shrink-0 border-t border-primary/15 pb-1 pt-5"
-                />
-              </div>
-
-              <div
-                ref={readingPanel}
-                className="scroll-mt-28 px-6 py-10 md:px-12 md:py-12 lg:flex lg:min-h-0 lg:flex-col lg:px-16 xl:px-24"
-                aria-live="polite"
-              >
-                <div className="mb-9 flex shrink-0 items-center justify-between border-b border-primary/20 pb-5">
-                  <p className="text-xs uppercase tracking-[0.2em] text-primary">
-                    {selectedInsight?.position ?? selectedIndex + 1} of{" "}
-                    {totalCount}
-                  </p>
-                  <div className="flex gap-2">
-                    <ShareWriting
-                      title={title}
-                      url={`/notes?insight=${selectedInsight?.id ?? ""}`}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-11 min-w-11 rounded-none text-primary"
-                      disabled={isFirstOverall}
-                      onClick={goToPreviousInsight}
-                      aria-label="Previous insight"
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-11 min-w-11 rounded-none text-primary"
-                      disabled={isLastOverall}
-                      onClick={goToNextInsight}
-                      aria-label="Next insight"
-                    >
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   </div>
                 </div>
-                <article
-                  ref={articleScrollRef}
-                  key={selectedInsight?.id ?? selectedIndex}
-                  className="content-enter max-w-[680px] lg:min-h-0 lg:flex-1 lg:overflow-hidden"
+
+                <div
+                  ref={readingPanel}
+                  className="scroll-mt-28 px-6 py-10 md:px-12 md:py-12 lg:flex lg:min-h-0 lg:flex-col lg:px-16 xl:px-24"
+                  aria-live="polite"
                 >
-                  <p className="font-heading text-2xl leading-[1.65] text-foreground md:text-3xl md:leading-[1.6]">
-                    {selectedInsight?.body}
-                  </p>
-                </article>
+                  <div className="mb-9 flex shrink-0 items-center justify-between border-b border-primary/20 pb-5">
+                    <p className="text-xs uppercase tracking-[0.2em] text-primary">
+                      {selectedInsight?.position ?? selectedIndex + 1} of{" "}
+                      {totalCount}
+                    </p>
+                    <div className="flex gap-2">
+                      <ShareWriting title={title} url={shareUrl} />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-11 min-w-11 rounded-none text-primary"
+                        disabled={isFirstOverall}
+                        onClick={goToPreviousInsight}
+                        aria-label="Previous insight"
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-11 min-w-11 rounded-none text-primary"
+                        disabled={isLastOverall}
+                        onClick={goToNextInsight}
+                        aria-label="Next insight"
+                      >
+                        <ArrowRight className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <article
+                    ref={articleScrollRef}
+                    key={selectedInsight?.id ?? selectedIndex}
+                    className="content-enter max-w-[680px] lg:min-h-0 lg:flex-1 lg:overflow-hidden"
+                  >
+                    <p className="font-heading text-2xl leading-[1.65] text-foreground md:text-3xl md:leading-[1.6]">
+                      {selectedInsight?.body}
+                    </p>
+                  </article>
+                </div>
               </div>
-            </div>
             </section>
           </div>
         )}
