@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useParams, Link, useLocation } from "react-router-dom";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import ReadingProgress from "@/components/ReadingProgress";
 import SeriesIndex from "@/components/SeriesIndex";
@@ -73,19 +74,25 @@ export const ReadingArticleView = ({
       : undefined;
   const sameType = newestFirst(getArticlesByType(writings, article.type));
   const typeIndex = sameType.findIndex((item) => item.slug === article.slug);
-  const nextSameType = sameType[typeIndex + 1] ?? sameType[0];
+  const prevSameType = typeIndex > 0 ? sameType[typeIndex - 1] : undefined;
+  const nextSameType =
+    typeIndex >= 0 && typeIndex < sameType.length - 1
+      ? sameType[typeIndex + 1]
+      : undefined;
   const back =
     article.type === "article"
       ? { to: "/articles", label: "Articles" }
       : article.type === "series"
         ? { to: "/series", label: "Series" }
         : { to: "/notes", label: "Insights" };
-  const forward =
-    article.type === "series"
-      ? seriesNext
-      : nextSameType?.slug !== article.slug
-        ? nextSameType
-        : undefined;
+  const prevWriting = article.type === "series" ? seriesPrev : prevSameType;
+  const nextWriting = article.type === "series" ? seriesNext : nextSameType;
+  const labelForWriting = (item: Article) =>
+    article.type === "series" && item.seriesPart
+      ? `Part ${item.seriesPart}`
+      : item.type === "note"
+        ? item.title
+        : formatTitleCase(item.title);
 
   const displayTitle =
     article.type === "note" ? article.title : formatTitleCase(article.title);
@@ -178,37 +185,73 @@ export const ReadingArticleView = ({
           >
             ❦
           </span>
-          {forward ? (
-            <Link
-              to={`/read/${forward.slug}`}
-              className="mx-auto mt-5 block min-h-11 max-w-lg py-3 font-heading text-xl text-primary transition-colors hover:text-foreground"
-            >
-              {article.type === "series"
-                ? `Continue to Part ${forward.seriesPart}`
-                : article.type === "article"
-                  ? "Read the next article"
-                  : "Read the next insight"}{" "}
-              →
-            </Link>
-          ) : (
-            <Link
-              to={back.to}
-              className="mx-auto mt-5 block min-h-11 py-3 font-heading text-xl text-primary"
-            >
-              Return to {back.label}
-            </Link>
-          )}
+          <nav
+            aria-label="Reading navigation"
+            className="mt-6 flex items-center justify-between gap-4 border-b border-border/70 pb-6"
+          >
+            {prevWriting ? (
+              <Button
+                type="button"
+                variant="ghost"
+                asChild
+                className="h-auto min-h-11 max-w-[46%] justify-start gap-2.5 rounded-none px-2 py-2 text-left text-primary hover:bg-primary/5 hover:text-primary"
+              >
+                <Link to={`/read/${prevWriting.slug}`}>
+                  <ArrowLeft className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-xs uppercase tracking-[0.18em]">
+                      Previous
+                    </span>
+                    <span className="mt-0.5 block truncate font-heading text-base font-normal text-foreground/80">
+                      {labelForWriting(prevWriting)}
+                    </span>
+                  </span>
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled
+                className="h-auto min-h-11 gap-2 rounded-none px-2 py-2 text-xs uppercase tracking-[0.18em] text-primary"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" />
+                <span>Previous</span>
+              </Button>
+            )}
+
+            {nextWriting ? (
+              <Button
+                type="button"
+                variant="ghost"
+                asChild
+                className="ml-auto h-auto min-h-11 max-w-[46%] justify-end gap-2.5 rounded-none px-2 py-2 text-right text-primary hover:bg-primary/5 hover:text-primary"
+              >
+                <Link to={`/read/${nextWriting.slug}`}>
+                  <span className="min-w-0">
+                    <span className="block text-xs uppercase tracking-[0.18em]">
+                      Next
+                    </span>
+                    <span className="mt-0.5 block truncate font-heading text-base font-normal text-foreground/80">
+                      {labelForWriting(nextWriting)}
+                    </span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled
+                className="ml-auto h-auto min-h-11 gap-2 rounded-none px-2 py-2 text-xs uppercase tracking-[0.18em] text-primary"
+              >
+                <span>Next</span>
+                <ArrowRight className="h-4 w-4 shrink-0" />
+              </Button>
+            )}
+          </nav>
         </div>
-        {article.type === "series" && seriesPrev && (
-          <div className="mx-auto mt-5 max-w-[820px] text-center">
-            <Link
-              to={`/read/${seriesPrev.slug}`}
-              className="inline-block min-h-11 py-3 text-sm text-muted-foreground transition-colors hover:text-primary"
-            >
-              ← Previous · Part {seriesPrev.seriesPart}
-            </Link>
-          </div>
-        )}
         <div className="mx-auto mb-2 mt-5 max-w-[820px] text-center">
           <Link
             to={back.to}
