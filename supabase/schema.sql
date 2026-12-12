@@ -20,7 +20,7 @@ create table if not exists public.blogs (
   series_total_parts integer,
   cover_image_url text,
   author_name text not null default 'Sudheendra Chaitanya',
-  status text not null default 'draft' check (status in ('draft', 'published')),
+  status text not null default 'draft' check (status in ('draft', 'published', 'archived')),
   published_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -75,7 +75,7 @@ drop policy if exists "Anyone can read published blogs" on public.blogs;
 create policy "Anyone can read published blogs"
 on public.blogs for select
 to anon, authenticated
-using (status = 'published');
+using (status in ('published', 'archived'));
 
 drop policy if exists "Admins can read all blogs" on public.blogs;
 create policy "Admins can read all blogs"

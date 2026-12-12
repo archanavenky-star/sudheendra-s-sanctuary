@@ -7,7 +7,7 @@ import {
 } from "@/lib/supabase";
 import { autoFormat } from "@/lib/text-formatter";
 
-export type BlogStatus = "draft" | "published";
+export type BlogStatus = "draft" | "published" | "archived";
 export type BlogType = Article["type"];
 
 export interface Blog extends Article {
@@ -42,7 +42,11 @@ const fromRow = (row: any): Blog => ({
   excerpt: row.excerpt ?? "",
   body: row.body ?? "",
   type: row.type,
-  date: row.published_at ? formatDate(row.published_at) : "Draft",
+  date: row.published_at
+    ? formatDate(row.published_at)
+    : row.status === "archived"
+      ? "Archived"
+      : "Draft",
   seriesTitle: row.series_title ?? undefined,
   seriesPart: row.series_part ?? undefined,
   seriesTotalParts: row.series_total_parts ?? undefined,
@@ -166,6 +170,17 @@ export async function listAdminBlogSlugs(): Promise<string[]> {
   return (rows ?? []).map((row) => row.slug).filter(Boolean);
 }
 
+export async function getReadableBlogBySlug(
+  slug: string,
+): Promise<Blog | undefined> {
+  if (!isSupabaseConfigured)
+    return fallback().find((article) => article.slug === slug);
+  const rows = await supabaseFetch<any[]>(
+    `/rest/v1/blogs?select=*&slug=eq.${encodeURIComponent(slug)}&status=in.(published,archived)&limit=1`,
+  );
+  return rows[0] ? fromRow(rows[0]) : undefined;
+}
+
 export async function getPublishedBlogBySlug(
   slug: string,
 ): Promise<Blog | undefined> {
@@ -199,7 +214,9 @@ const toRow = (input: BlogInput) => ({
   published_at:
     input.status === "published"
       ? input.published_at || new Date().toISOString()
-      : null,
+      : input.status === "archived"
+        ? input.published_at || null
+        : null,
 });
 
 
@@ -273,6 +290,14 @@ export async function bulkUpdateBlogStatus(
     await patchIds(
       items.map((item) => item.id),
       { status: "draft", published_at: null },
+    );
+    return;
+  }
+
+  if (status === "archived") {
+    await patchIds(
+      items.map((item) => item.id),
+      { status: "archived" },
     );
     return;
   }

@@ -1,5 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  fetchArchivedArticleBySlug,
+  fetchArchivedArticlesPage,
+  fetchArchivedCounts,
+  fetchArchivedSeriesPage,
   fetchHomeWritings,
   fetchPublishedArticles,
   fetchPublishedArticlesPage,
@@ -14,6 +18,7 @@ import {
 export const PAGE_SIZE = 10;
 
 export const WRITINGS_QUERY_KEY = ["blogs", "published"] as const;
+export const ARCHIVED_WRITINGS_QUERY_KEY = ["blogs", "archived"] as const;
 export const WRITINGS_STALE_TIME = 5 * 60 * 1000;
 
 export function useWritings() {
@@ -95,6 +100,54 @@ export function usePagedInsights(pageNumber: number, insightId?: string) {
             staleTime: WRITINGS_STALE_TIME,
           }),
       ),
+    staleTime: WRITINGS_STALE_TIME,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function usePagedArchivedArticles(
+  type: Article["type"],
+  pageNumber: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...ARCHIVED_WRITINGS_QUERY_KEY, type, pageNumber, PAGE_SIZE] as const,
+    queryFn: () => fetchArchivedArticlesPage(type, pageNumber, PAGE_SIZE),
+    enabled,
+    staleTime: WRITINGS_STALE_TIME,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function usePagedArchivedSeries(pageNumber: number, enabled = true) {
+  return useQuery({
+    queryKey: [
+      ...ARCHIVED_WRITINGS_QUERY_KEY,
+      "series-groups",
+      pageNumber,
+      PAGE_SIZE,
+    ] as const,
+    queryFn: () => fetchArchivedSeriesPage(pageNumber, PAGE_SIZE),
+    enabled,
+    staleTime: WRITINGS_STALE_TIME,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useArchivedCounts() {
+  return useQuery({
+    queryKey: [...ARCHIVED_WRITINGS_QUERY_KEY, "counts"] as const,
+    queryFn: fetchArchivedCounts,
+    staleTime: WRITINGS_STALE_TIME,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useArchivedWriting(slug: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...ARCHIVED_WRITINGS_QUERY_KEY, "by-slug", slug] as const,
+    queryFn: () => fetchArchivedArticleBySlug(slug ?? ""),
+    enabled: enabled && Boolean(slug),
     staleTime: WRITINGS_STALE_TIME,
     refetchOnWindowFocus: false,
   });

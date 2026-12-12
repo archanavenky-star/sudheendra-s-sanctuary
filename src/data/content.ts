@@ -14,6 +14,7 @@ export interface Article {
   seriesTotalParts?: number;
   coverImageUrl?: string;
   authorName?: string;
+  status?: "draft" | "published" | "archived";
 }
 
 export interface BlogRow {
@@ -104,6 +105,12 @@ export function mapBlogRowToArticle(row: BlogRow): Article {
     seriesTotalParts: row.series_total_parts ?? undefined,
     coverImageUrl: row.cover_image_url ?? undefined,
     authorName: row.author_name ?? undefined,
+    status:
+      row.status === "draft" ||
+      row.status === "published" ||
+      row.status === "archived"
+        ? row.status
+        : undefined,
   };
 }
 
@@ -149,7 +156,8 @@ export async function fetchPublishedWritingMeta(
   return (data as WritingMeta | null) ?? null;
 }
 
-export async function fetchPublishedArticlesPage(
+async function fetchArticlesPageByStatus(
+  status: "published" | "archived",
   type: Article["type"],
   pageNumber: number,
   pageSize = 10,
@@ -162,10 +170,10 @@ export async function fetchPublishedArticlesPage(
   const { data, error, count } = await supabase
     .from("blogs")
     .select(
-      "id, slug, title, excerpt, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+      "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
       { count: "exact" },
     )
-    .eq("status", "published")
+    .eq("status", status)
     .eq("type", type)
     .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
@@ -181,7 +189,118 @@ export async function fetchPublishedArticlesPage(
   };
 }
 
-export async function fetchPublishedSeriesPage(
+export async function fetchPublishedArticlesPage(
+  type: Article["type"],
+  pageNumber: number,
+  pageSize = 10,
+): Promise<PagedResult<Article>> {
+  return fetchArticlesPageByStatus("published", type, pageNumber, pageSize);
+}
+
+export async function fetchArchivedArticlesPage(
+  type: Article["type"],
+  pageNumber: number,
+  pageSize = 10,
+): Promise<PagedResult<Article>> {
+  return fetchArticlesPageByStatus("archived", type, pageNumber, pageSize);
+}
+
+export async function fetchArchivedCounts(): Promise<
+  Record<Article["type"], number>
+> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const countByType = async (type: "article" | "note") => {
+    const { count, error } = await supabase
+      .from("blogs")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "archived")
+      .eq("type", type);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  };
+
+  const countUniqueArchivedSeries = async () => {
+    const { data, error } = await supabase
+      .from("blogs")
+      .select("series_title, title")
+      .eq("status", "archived")
+      .eq("type", "series");
+    if (error) throw new Error(error.message);
+
+    const uniqueSeries = new Set<string>();
+    for (const row of (data as Array<{
+      series_title: string | null;
+      title: string;
+    }> | null) ?? []) {
+      const seriesKey = (row.series_title ?? "").trim() || row.title.trim();
+      if (seriesKey) {
+        uniqueSeries.add(seriesKey);
+      }
+    }
+    return uniqueSeries.size;
+  };
+
+  const [articleCount, noteCount, seriesCount] = await Promise.all([
+    countByType("article"),
+    countByType("note"),
+    countUniqueArchivedSeries(),
+  ]);
+
+  return {
+    article: articleCount,
+    note: noteCount,
+    series: seriesCount,
+  };
+}
+
+export async function fetchArchivedArticleBySlug(slug: string): Promise<{
+  article: Article;
+  siblings: Article[];
+} | null> {
+  if (!supabase) {
+    return null;
+  }
+
+  const { data, error } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+    )
+    .eq("status", "archived")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) return null;
+
+  const article = mapBlogRowToArticle(data as BlogRow);
+  const { data: siblingRows, error: siblingsError } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+    )
+    .eq("status", "archived")
+    .eq("type", article.type)
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
+
+  if (siblingsError) {
+    throw new Error(siblingsError.message);
+  }
+
+  return {
+    article,
+    siblings: ((siblingRows as BlogRow[] | null) ?? []).map(mapBlogRowToArticle),
+  };
+}
+
+async function fetchSeriesPageByStatus(
+  status: "published" | "archived",
   pageNumber: number,
   pageSize = 10,
 ): Promise<PagedResult<SeriesGroup>> {
@@ -189,14 +308,19 @@ export async function fetchPublishedSeriesPage(
     throw new Error("Supabase configuration is missing.");
   }
 
-  const { data: metaRows, error: metaError } = await supabase
+  let metaQuery = supabase
     .from("blogs")
-    .select("series_title")
-    .eq("status", "published")
+    .select("series_title, title")
+    .eq("status", status)
     .eq("type", "series")
-    .not("series_title", "is", null)
     .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false });
+
+  if (status === "published") {
+    metaQuery = metaQuery.not("series_title", "is", null);
+  }
+
+  const { data: metaRows, error: metaError } = await metaQuery;
 
   if (metaError) {
     throw new Error(metaError.message);
@@ -206,8 +330,12 @@ export async function fetchPublishedSeriesPage(
   const seenTitles = new Set<string>();
   for (const row of (metaRows as Array<{
     series_title: string | null;
+    title: string;
   }> | null) ?? []) {
-    const title = row.series_title;
+    const title =
+      status === "archived"
+        ? row.series_title || row.title
+        : row.series_title;
     if (!title || seenTitles.has(title)) continue;
     seenTitles.add(title);
     orderedTitles.push(title);
@@ -221,15 +349,21 @@ export async function fetchPublishedSeriesPage(
     return { items: [], totalCount };
   }
 
-  const { data, error } = await supabase
+  let dataQuery = supabase
     .from("blogs")
     .select(
       "id, slug, title, excerpt, type, series_title, body, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
     )
-    .eq("status", "published")
+    .eq("status", status)
     .eq("type", "series")
-    .in("series_title", pageTitles)
-    .order("series_part", { ascending: true });
+    .order("series_part", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: true });
+
+  if (status === "published") {
+    dataQuery = dataQuery.in("series_title", pageTitles);
+  }
+
+  const { data, error } = await dataQuery;
 
   if (error) {
     throw new Error(error.message);
@@ -241,8 +375,12 @@ export async function fetchPublishedSeriesPage(
     groupsByTitle.set(title, []);
   }
   for (const article of articles) {
-    if (!article.seriesTitle) continue;
-    groupsByTitle.get(article.seriesTitle)?.push(article);
+    const groupKey =
+      status === "archived"
+        ? article.seriesTitle || article.title
+        : article.seriesTitle;
+    if (!groupKey) continue;
+    groupsByTitle.get(groupKey)?.push(article);
   }
 
   return {
@@ -254,6 +392,20 @@ export async function fetchPublishedSeriesPage(
     })),
     totalCount,
   };
+}
+
+export async function fetchPublishedSeriesPage(
+  pageNumber: number,
+  pageSize = 10,
+): Promise<PagedResult<SeriesGroup>> {
+  return fetchSeriesPageByStatus("published", pageNumber, pageSize);
+}
+
+export async function fetchArchivedSeriesPage(
+  pageNumber: number,
+  pageSize = 10,
+): Promise<PagedResult<SeriesGroup>> {
+  return fetchSeriesPageByStatus("archived", pageNumber, pageSize);
 }
 
 export async function fetchPublishedNotesBatch(

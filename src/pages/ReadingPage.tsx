@@ -11,7 +11,7 @@ import type { Article } from "@/data/content";
 import { getArticleBySlug, getArticlesByType } from "@/data/content";
 import { newestFirst } from "@/lib/reading";
 import { useSeriesProgress } from "@/hooks/use-series-progress";
-import { useWritings } from "@/hooks/use-writings";
+import { useArchivedWriting, useWritings } from "@/hooks/use-writings";
 import BlogBody from "@/components/BlogBody";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
 import { formatTitleCase } from "@/lib/text-formatter";
@@ -87,11 +87,21 @@ export const ReadingArticleView = ({
       ? sameType[typeIndex + 1]
       : undefined;
   const back =
-    article.type === "article"
-      ? { to: "/articles", label: "Articles" }
-      : article.type === "series"
-        ? { to: "/series", label: "Series" }
-        : { to: "/notes", label: "Insights" };
+    article.status === "archived"
+      ? {
+          to:
+            article.type === "note"
+              ? "/archive?tab=insights"
+              : article.type === "series"
+                ? "/archive?tab=series"
+                : "/archive",
+          label: "Archive",
+        }
+      : article.type === "article"
+        ? { to: "/articles", label: "Articles" }
+        : article.type === "series"
+          ? { to: "/series", label: "Series" }
+          : { to: "/notes", label: "Insights" };
   const prevWriting = article.type === "series" ? seriesPrev : prevSameType;
   const nextWriting = article.type === "series" ? seriesNext : nextSameType;
   const labelForWriting = (item: Article) =>
@@ -121,6 +131,11 @@ export const ReadingArticleView = ({
             <h1 className="max-w-4xl pr-14 font-heading text-4xl font-medium leading-[1.12] text-primary md:text-5xl lg:text-6xl">
               {displayTitle}
             </h1>
+            {article.status === "archived" && (
+              <p className="mt-3 text-xs uppercase tracking-[0.22em] text-muted-foreground">
+                Archived
+              </p>
+            )}
             {article.type === "series" && article.seriesPart && (
               <p className="mt-5 font-heading text-lg text-foreground">
                 Part {article.seriesPart} of {article.seriesTotalParts}
@@ -266,9 +281,17 @@ export const ReadingArticleView = ({
 const ReadingPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const { data: writings = [], isLoading, isError, refetch } = useWritings();
-  const article = getArticleBySlug(writings, slug ?? "");
+  const publishedArticle = getArticleBySlug(writings, slug ?? "");
+  const archivedQuery = useArchivedWriting(
+    slug,
+    Boolean(slug) && !isLoading && !publishedArticle,
+  );
+  const article = publishedArticle ?? archivedQuery.data?.article;
+  const contextWritings = publishedArticle
+    ? writings
+    : archivedQuery.data?.siblings ?? [];
 
-  if (isLoading) {
+  if (isLoading || (!publishedArticle && archivedQuery.isLoading)) {
     return (
       <>
         <PageMeta title="Opening reading" />
@@ -281,7 +304,7 @@ const ReadingPage = () => {
     );
   }
 
-  if (isError) {
+  if (isError || (!publishedArticle && archivedQuery.isError)) {
     return (
       <>
         <PageMeta title="Unable to load writing" />
@@ -292,7 +315,10 @@ const ReadingPage = () => {
           <Button
             type="button"
             variant="ghost"
-            onClick={() => void refetch()}
+            onClick={() => {
+              void refetch();
+              if (!publishedArticle) void archivedQuery.refetch();
+            }}
             className="mt-6 rounded-none border-b border-primary/50 px-0 py-2 text-xs uppercase tracking-[0.18em] text-primary hover:bg-transparent"
           >
             Try again
@@ -321,6 +347,6 @@ const ReadingPage = () => {
     );
   }
 
-  return <ReadingArticleView article={article} writings={writings} />;
+  return <ReadingArticleView article={article} writings={contextWritings} />;
 };
 export default ReadingPage;

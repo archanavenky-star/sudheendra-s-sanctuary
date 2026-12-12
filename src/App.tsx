@@ -9,6 +9,7 @@ import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import Articles from "./pages/Articles";
 import Notes from "./pages/Notes";
 import Series from "./pages/Series";
+import Archive from "./pages/Archive";
 import ReadingPage from "./pages/ReadingPage";
 import NotFound from "./pages/NotFound";
 import Home from "./pages/Home";
@@ -221,6 +222,7 @@ const AppRoutes = () => {
                   <Route path="/articles" element={<Articles />} />
                   <Route path="/notes" element={<Notes />} />
                   <Route path="/series" element={<Series />} />
+                  <Route path="/archive" element={<Archive />} />
                   <Route path="/read/:slug" element={<ReadingPage />} />
                   <Route
                     path="/admin/blogs/preview"

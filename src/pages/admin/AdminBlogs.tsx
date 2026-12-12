@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  Archive,
   Edit3,
   ExternalLink,
   FileText,
@@ -225,11 +226,14 @@ const AdminBlogs = () => {
   const allSelected = blogs.length > 0 && selectedBlogs.length === blogs.length;
   const someSelected =
     selectedBlogs.length > 0 && selectedBlogs.length < blogs.length;
-  const hasSelectedDrafts = selectedBlogs.some(
-    (blog) => blog.status === "draft",
+  const hasSelectedPublishable = selectedBlogs.some(
+    (blog) => blog.status !== "published",
   );
-  const hasSelectedPublished = selectedBlogs.some(
-    (blog) => blog.status === "published",
+  const hasSelectedDraftable = selectedBlogs.some(
+    (blog) => blog.status !== "draft",
+  );
+  const hasSelectedArchivable = selectedBlogs.some(
+    (blog) => blog.status !== "archived",
   );
 
   const toggleSelect = (id: string) => {
@@ -381,7 +385,7 @@ const AdminBlogs = () => {
                 <Button
                   type="button"
                   size="sm"
-                  disabled={Boolean(bulkUpdating) || !hasSelectedDrafts}
+                  disabled={Boolean(bulkUpdating) || !hasSelectedPublishable}
                   onClick={() => void applyBulkStatus("published")}
                 >
                   <Send className="mr-2 h-3.5 w-3.5" />
@@ -393,12 +397,24 @@ const AdminBlogs = () => {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={Boolean(bulkUpdating) || !hasSelectedPublished}
+                  disabled={Boolean(bulkUpdating) || !hasSelectedDraftable}
                   onClick={() => void applyBulkStatus("draft")}
                 >
                   {bulkUpdating === "draft"
                     ? "Moving to draft…"
                     : "Move to draft"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={Boolean(bulkUpdating) || !hasSelectedArchivable}
+                  onClick={() => void applyBulkStatus("archived")}
+                >
+                  <Archive className="mr-2 h-3.5 w-3.5" />
+                  {bulkUpdating === "archived"
+                    ? "Archiving…"
+                    : "Archive selected"}
                 </Button>
                 <Button
                   type="button"
@@ -489,7 +505,11 @@ const AdminBlogs = () => {
                   <span>
                     <Badge
                       variant={
-                        blog.status === "published" ? "default" : "secondary"
+                        blog.status === "published"
+                          ? "default"
+                          : blog.status === "archived"
+                            ? "outline"
+                            : "secondary"
                       }
                     >
                       {blog.status}
@@ -501,7 +521,8 @@ const AdminBlogs = () => {
                         <Edit3 className="h-4 w-4" />
                       </Link>
                     </Button>
-                    {blog.status === "published" && (
+                    {(blog.status === "published" ||
+                      blog.status === "archived") && (
                       <Button variant="ghost" size="icon" asChild title="View">
                         <Link to={`/read/${blog.slug}`} target="_blank">
                           <ExternalLink className="h-4 w-4" />

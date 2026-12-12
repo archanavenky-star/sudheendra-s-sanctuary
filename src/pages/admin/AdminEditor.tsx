@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  Archive,
   ArrowLeft,
   ExternalLink,
   ImagePlus,
@@ -373,7 +374,15 @@ const AdminEditor = () => {
             All writings
           </Button>
         </Button>
-        <Badge variant={form.status === "published" ? "default" : "secondary"}>
+        <Badge
+          variant={
+            form.status === "published"
+              ? "default"
+              : form.status === "archived"
+                ? "outline"
+                : "secondary"
+          }
+        >
           {form.status}
         </Badge>
         <Button
@@ -596,7 +605,11 @@ const AdminEditor = () => {
                 </h2>
                 <Badge
                   variant={
-                    form.status === "published" ? "default" : "secondary"
+                    form.status === "published"
+                      ? "default"
+                      : form.status === "archived"
+                        ? "outline"
+                        : "secondary"
                   }
                 >
                   {form.status}
@@ -759,6 +772,16 @@ const AdminEditor = () => {
               >
                 <Save className="mr-2 h-4 w-4" />
                 Save draft
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-2 w-full text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+                disabled={saving}
+                onClick={() => void save("archived")}
+              >
+                <Archive className="mr-2 h-4 w-4" />
+                Move to archive
               </Button>
               <Button
                 type="button"

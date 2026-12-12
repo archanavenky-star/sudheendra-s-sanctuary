@@ -21,6 +21,7 @@ const navItems = [
   { path: "/articles", label: "Articles" },
   { path: "/notes", label: "Insights" },
   { path: "/series", label: "Series" },
+  { path: "/archive", label: "Archive" },
 ];
 
 const SiteLayout = ({
@@ -43,6 +44,7 @@ const SiteLayout = ({
     : undefined;
   const { blog: readingArticle } = usePublishedBlog(readingSlug);
   const readingType = readingArticle?.type;
+  const readingStatus = readingArticle?.status;
   const [headerVisible, setHeaderVisible] = useState(true);
   const previousScroll = useRef(0);
   const footerRef = useRef<HTMLElement>(null);
@@ -139,11 +141,14 @@ const SiteLayout = ({
             aria-label="Main navigation"
           >
             {navItems.map((item) => {
+              const isArchivedReading = readingStatus === "archived";
               const isActive =
                 location.pathname === item.path ||
-                (readingType === "article" && item.path === "/articles") ||
-                (readingType === "note" && item.path === "/notes") ||
-                (readingType === "series" && item.path === "/series");
+                (isArchivedReading && item.path === "/archive") ||
+                (!isArchivedReading &&
+                  ((readingType === "article" && item.path === "/articles") ||
+                    (readingType === "note" && item.path === "/notes") ||
+                    (readingType === "series" && item.path === "/series")));
 
               return (
                 <Link
