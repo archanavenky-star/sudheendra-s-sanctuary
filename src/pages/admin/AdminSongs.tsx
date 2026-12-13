@@ -351,7 +351,7 @@ const AdminSongs = () => {
     }
     setBusyId(song.id);
     try {
-      await deleteSong(song.id, song.storage_path, song.audio_url);
+      await deleteSong(song.id, song.storage_path);
       await Promise.all([loadSongs(), invalidateSongs()]);
       toast({ title: "Song deleted", description: song.title });
     } catch (err) {
