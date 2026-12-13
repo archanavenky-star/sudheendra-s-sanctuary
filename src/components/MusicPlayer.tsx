@@ -5,6 +5,7 @@ import {
   Music,
   Pause,
   Play,
+  SkipBack,
   SkipForward,
   Volume2,
   VolumeX,
@@ -95,11 +96,19 @@ const writeSessionPreference = (preference: "playing" | "paused") => {
 const isDefaultMusicRoute = (pathname: string): boolean =>
   pathname.startsWith("/read/") || pathname.startsWith("/notes");
 
+const getPageVisibility = (): boolean =>
+  typeof document === "undefined"
+    ? true
+    : !document.hidden && document.visibilityState !== "hidden";
+
 const MusicPlayer = () => {
   const location = useLocation();
   const isDefaultRoute = isDefaultMusicRoute(location.pathname);
   const { data: songs = [], isLoading } = usePublishedSongs();
 
+  const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
+    getPageVisibility(),
+  );
   const [expanded, setExpanded] = useState(false);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -118,9 +127,15 @@ const MusicPlayer = () => {
   const fadeTimerRef = useRef<number | null>(null);
   const playAttemptIdRef = useRef(0);
   const isPlayingRef = useRef(false);
-  const isDefaultRouteRef = useRef(isDefaultRoute);
+  const mountedOnHomeRef = useRef(location.pathname === "/");
+  if (location.pathname !== "/") {
+    mountedOnHomeRef.current = false;
+  }
+  const isAutoPlayRoute = isDefaultRoute || mountedOnHomeRef.current;
+  const isAutoPlayRouteRef = useRef(isAutoPlayRoute);
+  const isPageVisibleRef = useRef(isPageVisible);
   const sessionPreferenceRef = useRef(sessionPreference);
-  const prevDefaultRouteRef = useRef(isDefaultRoute);
+  const prevAutoPlayRouteRef = useRef(isAutoPlayRoute);
   const restoredTrackRef = useRef<SavedTrackSession | null>(readSessionTrack());
   const pendingSeekTimeRef = useRef<number | null>(null);
   const lastSavedTimeRef = useRef(0);
@@ -129,7 +144,8 @@ const MusicPlayer = () => {
   const effectiveVolume = muted ? 0 : sliderPercentToVolume(volumePercent);
   const volumeSettingsRef = useRef({ effectiveVolume, muted, volumePercent });
   volumeSettingsRef.current = { effectiveVolume, muted, volumePercent };
-  isDefaultRouteRef.current = isDefaultRoute;
+  isAutoPlayRouteRef.current = isAutoPlayRoute;
+  isPageVisibleRef.current = isPageVisible;
   sessionPreferenceRef.current = sessionPreference;
   currentSongRef.current = currentSong;
 
@@ -275,22 +291,34 @@ const MusicPlayer = () => {
     };
   }, [expanded]);
 
-  // Autoplay / fade-out orchestration across routes and session storage preference
+  // Track browser tab switches and window minimization via Page Visibility API
   useEffect(() => {
-    const prevWasDefault = prevDefaultRouteRef.current;
-    prevDefaultRouteRef.current = isDefaultRoute;
+    const handleVisibilityChange = () => {
+      setIsPageVisible(getPageVisibility());
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
+
+  // Autoplay / fade-out orchestration across routes, tab visibility, and session preference
+  useEffect(() => {
+    const prevWasAuto = prevAutoPlayRouteRef.current;
+    prevAutoPlayRouteRef.current = isAutoPlayRoute;
 
     if (!currentSong) return;
 
     const shouldPlay =
-      sessionPreference === "playing" ||
-      (sessionPreference === null && isDefaultRoute);
+      isPageVisible &&
+      (sessionPreference === "playing" ||
+        (sessionPreference === null && isAutoPlayRoute));
 
-    // Leaving read/note pages fades out default music unless user manually started playback
+    // Pause with fade-out when hidden/minimized or leaving read/note/home-reload routes
     if (!shouldPlay) {
       if (
         isPlayingRef.current ||
-        (prevWasDefault && !isDefaultRoute && sessionPreference === null)
+        (prevWasAuto && !isAutoPlayRoute && sessionPreference === null)
       ) {
         pauseWithFadeOut();
       }
@@ -303,11 +331,11 @@ const MusicPlayer = () => {
     let cleanupGesture: (() => void) | undefined;
 
     const startOrWaitForGesture = () => {
-      if (!active || isPlayingRef.current) return;
+      if (!active || isPlayingRef.current || !isPageVisibleRef.current) return;
       const latestPref = sessionPreferenceRef.current;
       const stillAllowed =
         latestPref === "playing" ||
-        (latestPref === null && isDefaultRouteRef.current);
+        (latestPref === null && isAutoPlayRouteRef.current);
       if (!stillAllowed) return;
 
       playWithFadeIn({
@@ -336,7 +364,8 @@ const MusicPlayer = () => {
       cleanupGesture?.();
     };
   }, [
-    isDefaultRoute,
+    isPageVisible,
+    isAutoPlayRoute,
     location.pathname,
     currentSong?.id,
     sessionPreference,
@@ -392,12 +421,17 @@ const MusicPlayer = () => {
       const saved = restoredTrackRef.current;
       if (saved) {
         restoredTrackRef.current = null;
-        const matched = songs.find((s) => s.id === saved.songId);
-        if (matched) {
-          historyRef.current = appendSongHistory(historyRef.current, matched.id);
-          pendingSeekTimeRef.current = saved.currentTime;
-          lastSavedTimeRef.current = saved.currentTime;
-          return matched;
+        if (mountedOnHomeRef.current) {
+          // On home page reload, start a fresh random song instead of resuming the interrupted track
+          historyRef.current = appendSongHistory(historyRef.current, saved.songId);
+        } else {
+          const matched = songs.find((s) => s.id === saved.songId);
+          if (matched) {
+            historyRef.current = appendSongHistory(historyRef.current, matched.id);
+            pendingSeekTimeRef.current = saved.currentTime;
+            lastSavedTimeRef.current = saved.currentTime;
+            return matched;
+          }
         }
       }
 
@@ -454,6 +488,10 @@ const MusicPlayer = () => {
 
     if (autoPlayNextRef.current) {
       autoPlayNextRef.current = false;
+      if (!isPageVisibleRef.current) {
+        setPlayingState(false);
+        return;
+      }
       cancelFade();
       audio.volume = clampAudioVolume(volumeSettingsRef.current.effectiveVolume);
       const playPromise = audio.play();
@@ -489,6 +527,24 @@ const MusicPlayer = () => {
     },
     [songs, currentSong?.id, effectiveVolume, cancelFade, setPlayingState],
   );
+
+  const restartCurrentSong = () => {
+    const audio = audioRef.current;
+    if (!audio || !currentSong) return;
+
+    setPlaybackError(null);
+    pendingSeekTimeRef.current = null;
+    audio.currentTime = 0;
+    setCurrentTime(0);
+    lastSavedTimeRef.current = 0;
+    writeSessionTrack(currentSong.id, 0);
+
+    if (!isPlayingRef.current) {
+      writeSessionPreference("playing");
+      setSessionPreference("playing");
+      playWithFadeIn({ showErrorOnReject: true });
+    }
+  };
 
   const togglePlay = () => {
     if (!audioRef.current || !currentSong) return;
@@ -650,9 +706,26 @@ const MusicPlayer = () => {
         ) : (
           <div className="space-y-3">
             <div className="min-w-0">
-              <p className="truncate font-heading text-lg leading-snug text-primary">
-                {currentSong.title}
-              </p>
+              {isPlaying ? (
+                <div
+                  className="overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]"
+                  title={currentSong.title}
+                >
+                  <div className="animate-song-marquee flex w-max items-center whitespace-nowrap font-heading text-lg leading-snug text-primary hover:[animation-play-state:paused]">
+                    <span className="pr-10">{currentSong.title}</span>
+                    <span aria-hidden="true" className="pr-10">
+                      {currentSong.title}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p
+                  className="truncate font-heading text-lg leading-snug text-primary"
+                  title={currentSong.title}
+                >
+                  {currentSong.title}
+                </p>
+              )}
               {currentSong.artist && (
                 <p className="truncate text-xs text-muted-foreground">
                   {currentSong.artist}
@@ -683,6 +756,16 @@ const MusicPlayer = () => {
 
             <div className="flex items-center justify-between gap-3 pt-0.5">
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={restartCurrentSong}
+                  tabIndex={expanded ? 0 : -1}
+                  aria-label="Restart song from beginning"
+                  title="Start song from beginning"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-primary/80 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                >
+                  <SkipBack className="h-4 w-4" strokeWidth={1.8} />
+                </button>
                 <button
                   type="button"
                   onClick={togglePlay}
