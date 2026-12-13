@@ -1,6 +1,8 @@
 import type { Article, PagedResult } from "@/data/content";
 import { articles as fallbackArticles } from "@/data/content";
 import {
+  deleteBlogImages,
+  extractBucketUrlsFromText,
   isSupabaseConfigured,
   supabaseFetch,
   supabaseFetchWithCount,
@@ -259,10 +261,33 @@ export async function updateBlog(id: string, input: BlogInput): Promise<Blog> {
   return fromRow(rows[0]);
 }
 
+const collectBlogImageTargets = (
+  rows: Array<{ cover_image_url?: string | null; body?: string | null }>,
+): string[] =>
+  rows.flatMap((row) => [
+    ...(row.cover_image_url ? [row.cover_image_url] : []),
+    ...extractBucketUrlsFromText("blog-images", [row.body]),
+  ]);
+
 export async function deleteBlog(id: string): Promise<void> {
+  let imageTargets: string[] = [];
+  try {
+    const existing = await supabaseFetch<
+      Array<{ cover_image_url?: string | null; body?: string | null }>
+    >(
+      `/rest/v1/blogs?id=eq.${encodeURIComponent(id)}&select=cover_image_url,body`,
+    );
+    if (Array.isArray(existing)) {
+      imageTargets = collectBlogImageTargets(existing);
+    }
+  } catch {
+    // Still delete the blog row even if storage metadata lookup fails.
+  }
+
   await supabaseFetch(`/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+  await deleteBlogImages(imageTargets);
 }
 
 export async function bulkUpdateBlogStatus(
@@ -321,9 +346,23 @@ export async function bulkUpdateBlogStatus(
 export async function bulkDeleteBlogs(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const filter = ids.map((id) => encodeURIComponent(id)).join(",");
+
+  let imageTargets: string[] = [];
+  try {
+    const existing = await supabaseFetch<
+      Array<{ cover_image_url?: string | null; body?: string | null }>
+    >(`/rest/v1/blogs?id=in.(${filter})&select=cover_image_url,body`);
+    if (Array.isArray(existing)) {
+      imageTargets = collectBlogImageTargets(existing);
+    }
+  } catch {
+    // Still delete selected rows even if metadata lookup fails.
+  }
+
   await supabaseFetch(`/rest/v1/blogs?id=in.(${filter})`, {
     method: "DELETE",
   });
+  await deleteBlogImages(imageTargets);
 }
 
 export function getSeriesGroups(

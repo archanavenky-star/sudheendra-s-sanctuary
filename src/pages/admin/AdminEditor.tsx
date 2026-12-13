@@ -33,7 +33,15 @@ import {
   type BlogType,
   type BlogStatus,
 } from "@/lib/blog";
-import { uploadBlogImage } from "@/lib/supabase";
+import {
+  deleteBlogImage,
+  deleteBlogImages,
+  extractBucketUrlsFromText,
+  extractStoragePath,
+  isSupabaseConfigured,
+  supabaseFetch,
+  uploadBlogImage,
+} from "@/lib/supabase";
 import { getBlogPreviewUrl, saveBlogPreviewDraft } from "@/lib/blog-preview";
 import {
   clearEditorFormatting,
@@ -54,6 +62,7 @@ const AdminEditor = () => {
     stack: [""],
     index: 0,
   });
+  const trackedBlogImagesRef = useRef<Set<string>>(new Set());
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -91,6 +100,12 @@ const AdminEditor = () => {
           status: blog.status,
           published_at: blog.published_at,
         });
+        trackedBlogImagesRef.current = new Set(
+          extractBucketUrlsFromText("blog-images", [
+            blog.cover_image_url,
+            blog.body,
+          ]),
+        );
         setLoading(false);
       })
       .catch((err) => {
@@ -166,6 +181,19 @@ const AdminEditor = () => {
         editing && id
           ? await updateBlog(id, payload)
           : await createBlog(payload);
+      const currentBlogImages = new Set(
+        extractBucketUrlsFromText("blog-images", [
+          payload.coverImageUrl,
+          payload.body,
+        ]),
+      );
+      const removedBlogImages = Array.from(
+        trackedBlogImagesRef.current,
+      ).filter((url) => !currentBlogImages.has(url));
+      if (removedBlogImages.length > 0) {
+        void deleteBlogImages(removedBlogImages);
+      }
+      trackedBlogImagesRef.current = currentBlogImages;
       navigate(`/admin/blogs/${saved.id}/edit`, { replace: true });
     } catch (err) {
       setError(
@@ -184,12 +212,44 @@ const AdminEditor = () => {
   const upload = async (file: File) => {
     setUploading(true);
     setError(null);
+    const previousUrl = form.coverImageUrl;
     try {
-      set("coverImageUrl", await uploadBlogImage(file));
+      const nextUrl = await uploadBlogImage(file);
+      trackedBlogImagesRef.current.add(nextUrl);
+      set("coverImageUrl", nextUrl);
+      if (
+        previousUrl &&
+        previousUrl !== nextUrl &&
+        extractStoragePath(previousUrl, "blog-images") &&
+        !form.body.includes(previousUrl)
+      ) {
+        trackedBlogImagesRef.current.delete(previousUrl);
+        void deleteBlogImage(previousUrl);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed.");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const removeCoverImage = () => {
+    const previousUrl = form.coverImageUrl;
+    set("coverImageUrl", undefined);
+    if (fileRef.current) fileRef.current.value = "";
+    if (!previousUrl) return;
+
+    const storagePath = extractStoragePath(previousUrl, "blog-images");
+    if (storagePath && !form.body.includes(previousUrl)) {
+      trackedBlogImagesRef.current.delete(previousUrl);
+      void deleteBlogImage(previousUrl);
+      if (editing && id && isSupabaseConfigured) {
+        void supabaseFetch(`/rest/v1/blogs?id=eq.${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cover_image_url: null }),
+        }).catch(() => undefined);
+      }
     }
   };
 
@@ -737,10 +797,7 @@ const AdminEditor = () => {
                     variant="ghost"
                     className="mt-1 w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
                     disabled={uploading}
-                    onClick={() => {
-                      set("coverImageUrl", undefined);
-                      if (fileRef.current) fileRef.current.value = "";
-                    }}
+                    onClick={removeCoverImage}
                   >
                     <Trash2 className="mr-2 h-4 w-4" />
                     Remove image

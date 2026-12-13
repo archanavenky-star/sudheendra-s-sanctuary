@@ -107,6 +107,12 @@ insert into storage.buckets (id, name, public)
 values ('blog-images', 'blog-images', true)
 on conflict (id) do update set public = true;
 
+drop policy if exists "Admins can read blog images" on storage.objects;
+create policy "Admins can read blog images"
+on storage.objects for select
+to authenticated
+using (bucket_id = 'blog-images' and public.is_admin());
+
 drop policy if exists "Admins can upload blog images" on storage.objects;
 create policy "Admins can upload blog images"
 on storage.objects for insert
@@ -184,6 +190,12 @@ using (public.is_admin());
 insert into storage.buckets (id, name, public)
 values ('song-audio', 'song-audio', true)
 on conflict (id) do update set public = true;
+
+drop policy if exists "Admins can read song audio" on storage.objects;
+create policy "Admins can read song audio"
+on storage.objects for select
+to authenticated
+using (bucket_id = 'song-audio' and public.is_admin());
 
 drop policy if exists "Admins can upload song audio" on storage.objects;
 create policy "Admins can upload song audio"

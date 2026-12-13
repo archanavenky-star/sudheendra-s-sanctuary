@@ -1,6 +1,6 @@
 import type { PagedResult } from "@/data/content";
 import {
-  deleteSongAudio,
+  deleteSongAudios,
   isSupabaseConfigured,
   supabaseFetch,
   supabaseFetchWithCount,
@@ -297,13 +297,32 @@ export async function updateSong(
 export async function deleteSong(
   id: string,
   storagePath?: string | null,
+  audioUrl?: string | null,
 ): Promise<void> {
+  let pathsToDelete: Array<string | null | undefined> = [storagePath, audioUrl];
+
+  if (storagePath === undefined && audioUrl === undefined) {
+    try {
+      const existing = await supabaseFetch<
+        Array<Pick<Song, "storage_path" | "audio_url">>
+      >(
+        `/rest/v1/songs?id=eq.${encodeURIComponent(id)}&select=storage_path,audio_url`,
+      );
+      if (Array.isArray(existing)) {
+        pathsToDelete = existing.flatMap((row) => [
+          row.storage_path,
+          row.audio_url,
+        ]);
+      }
+    } catch {
+      // Proceed with row deletion even if metadata pre-fetch fails.
+    }
+  }
+
   await supabaseFetch(`/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
-  if (storagePath) {
-    await deleteSongAudio(storagePath);
-  }
+  await deleteSongAudios(pathsToDelete);
 }
 
 export async function bulkUpdateSongStatus(
@@ -352,17 +371,14 @@ export async function bulkUpdateSongStatus(
 }
 
 export async function bulkDeleteSongs(
-  items: Array<Pick<Song, "id" | "storage_path">>,
+  items: Array<Pick<Song, "id" | "storage_path"> & { audio_url?: string }>,
 ): Promise<void> {
   if (items.length === 0) return;
   const filter = items.map((item) => encodeURIComponent(item.id)).join(",");
   await supabaseFetch(`/rest/v1/songs?id=in.(${filter})`, {
     method: "DELETE",
   });
-  await Promise.all(
-    items
-      .map((item) => item.storage_path)
-      .filter((path): path is string => Boolean(path))
-      .map((path) => deleteSongAudio(path)),
+  await deleteSongAudios(
+    items.flatMap((item) => [item.storage_path, item.audio_url]),
   );
 }

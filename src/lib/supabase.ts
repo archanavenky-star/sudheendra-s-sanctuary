@@ -262,14 +262,115 @@ export async function uploadSongAudio(
   };
 }
 
-export async function deleteSongAudio(storagePath: string): Promise<void> {
-  const trimmed = storagePath.trim();
-  if (!trimmed || !isSupabaseConfigured) return;
-  const session = await getSession();
-  if (!session) return;
+export type StorageBucket = "blog-images" | "song-audio";
 
-  await fetch(`${supabaseConfig.url}/storage/v1/object/song-audio/${trimmed}`, {
-    method: "DELETE",
-    headers: headers(session.access_token),
-  }).catch(() => undefined);
+export function extractStoragePath(
+  pathOrUrl: string | null | undefined,
+  bucket: StorageBucket,
+): string | null {
+  const trimmed = pathOrUrl?.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    const match = trimmed.match(
+      new RegExp(
+        `\\/storage\\/v1\\/object\\/(?:(?:public|authenticated|sign)\\/)?${bucket}\\/([^?#]+)`,
+        "i",
+      ),
+    );
+    const rawPath = match?.[1];
+    if (!rawPath) return null;
+    try {
+      return decodeURIComponent(rawPath);
+    } catch {
+      return rawPath;
+    }
+  }
+
+  return trimmed.replace(/^\/+/, "");
+}
+
+export function extractBucketUrlsFromText(
+  bucket: StorageBucket,
+  inputs: Array<string | null | undefined>,
+): string[] {
+  const regex = new RegExp(
+    `https?:\\/\\/[^\\s"'<>()]+\\/storage\\/v1\\/object\\/public\\/${bucket}\\/[^\\s"'<>()]+`,
+    "gi",
+  );
+  const found = new Set<string>();
+
+  for (const input of inputs) {
+    if (!input) continue;
+    const matches = input.match(regex);
+    if (matches) {
+      for (const m of matches) found.add(m);
+    }
+  }
+
+  return Array.from(found);
+}
+
+export async function deleteStorageFiles(
+  bucket: StorageBucket,
+  pathsOrUrls: Array<string | null | undefined>,
+): Promise<void> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const uniquePaths = Array.from(
+    new Set(
+      pathsOrUrls
+        .map((item) => extractStoragePath(item, bucket))
+        .filter((path): path is string => Boolean(path)),
+    ),
+  );
+
+  if (!uniquePaths.length) return;
+
+  const session = await getSession();
+
+  if (!session) {
+    throw new Error("Please sign in to delete storage files.");
+  }
+
+  // Delete in batches of 100.
+  for (let i = 0; i < uniquePaths.length; i += 100) {
+    const batch = uniquePaths.slice(i, i + 100);
+
+    await supabaseRequest(`/storage/v1/object/${bucket}`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        prefixes: batch,
+      }),
+    });
+  }
+}
+
+export async function deleteBlogImage(
+  pathOrUrl: string | null | undefined,
+): Promise<void> {
+  await deleteStorageFiles("blog-images", [pathOrUrl]);
+}
+
+export async function deleteBlogImages(
+  pathsOrUrls: Array<string | null | undefined>,
+): Promise<void> {
+  await deleteStorageFiles("blog-images", pathsOrUrls);
+}
+
+export async function deleteSongAudio(
+  storagePath: string | null | undefined,
+): Promise<void> {
+  await deleteStorageFiles("song-audio", [storagePath]);
+}
+
+export async function deleteSongAudios(
+  pathsOrUrls: Array<string | null | undefined>,
+): Promise<void> {
+  await deleteStorageFiles("song-audio", pathsOrUrls);
 }
