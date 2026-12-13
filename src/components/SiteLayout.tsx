@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import logo from "@/assets/iatw-logo.svg";
 import authorPhoto from "@/assets/author-bio.jpg";
 import HimalayanFooter from "@/components/HimalayanFooter";
+import MusicPlayer from "@/components/MusicPlayer";
 import { Button } from "@/components/ui/button";
 import { usePublishedBlog } from "@/hooks/use-blogs";
 import ShareWriting from "@/components/ShareWriting";
@@ -229,6 +230,7 @@ const SiteLayout = ({
       </main>
 
       <HimalayanFooter ref={footerRef} />
+      <MusicPlayer />
     </div>
   );
 };

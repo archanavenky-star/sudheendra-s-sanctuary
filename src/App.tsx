@@ -15,6 +15,7 @@ import NotFound from "./pages/NotFound";
 import Home from "./pages/Home";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminBlogs from "./pages/admin/AdminBlogs";
+import AdminSongs from "./pages/admin/AdminSongs";
 import AdminEditor from "./pages/admin/AdminEditor";
 import AdminPreview from "./pages/admin/AdminPreview";
 import AdminGuard from "./components/AdminGuard";
@@ -142,6 +143,14 @@ const AppRoutes = () => {
                   element={
                     <AdminGuard>
                       <AdminBlogs />
+                    </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/admin/songs"
+                  element={
+                    <AdminGuard>
+                      <AdminSongs />
                     </AdminGuard>
                   }
                 />
