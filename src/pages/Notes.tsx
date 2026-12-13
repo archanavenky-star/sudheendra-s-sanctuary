@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -12,15 +13,14 @@ import InsightsEmblem from "@/components/InsightsEmblem";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import PageMeta from "@/components/PageMeta";
 import CollectionHeader from "@/components/CollectionHeader";
-import PagePagination from "@/components/PagePagination";
 import { Button } from "@/components/ui/button";
 import ShareWriting from "@/components/ShareWriting";
 import BlogBody from "@/components/BlogBody";
 import { formatTitleCase } from "@/lib/text-formatter";
 import parchment from "@/assets/insights-parchment.jpg";
 
-const plainSummary = (body: string) =>
-  body
+const openingFor = (body: string) => {
+  const plain = body
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^>\s?/gm, "")
     .replace(/^[-*]\s+/gm, "")
@@ -31,9 +31,7 @@ const plainSummary = (body: string) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-
-const openingFor = (body: string) => {
-  const words = plainSummary(body).split(/\s+/).filter(Boolean);
+  const words = plain.split(/\s+/).filter(Boolean);
   return `${words.slice(0, 17).join(" ")}${words.length > 17 ? "…" : ""}`;
 };
 
@@ -47,6 +45,18 @@ const Notes = () => {
   );
   const pendingEdgeRef = useRef<"first" | "last" | null>(null);
   const readingPanel = useRef<HTMLDivElement>(null);
+  const sectionPlaceholderRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const listScrollRef = useRef<HTMLOListElement>(null);
+  const articleScrollRef = useRef<HTMLElement>(null);
+  const [stickyMetrics, setStickyMetrics] = useState<{
+    phase: "top" | "fixed" | "bottom";
+    stickyTop: number;
+    left: number;
+    width: number;
+    sectionHeight: number;
+    extraScroll: number;
+  } | null>(null);
 
   const { data, isLoading, isError, refetch } = usePagedInsights(
     requestedPage,
@@ -64,19 +74,6 @@ const Notes = () => {
   const selectedIndex = Math.max(0, matchedIndex);
   const selectedInsight = insightBlocks[selectedIndex];
 
-  const scrollToReadingOnMobile = useCallback(() => {
-    if (typeof window === "undefined") return;
-    if (!window.matchMedia("(max-width: 1023px)").matches) return;
-    const behavior: ScrollBehavior = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches
-      ? "auto"
-      : "smooth";
-    window.requestAnimationFrame(() => {
-      readingPanel.current?.scrollIntoView({ behavior, block: "start" });
-    });
-  }, []);
-
   const changePage = useCallback(
     (nextPage: number, edge: "first" | "last" = "first") => {
       const clamped = Math.max(1, Math.min(nextPage, pageCount));
@@ -89,9 +86,8 @@ const Notes = () => {
         else next.set("page", String(clamped));
         return next;
       });
-      scrollToReadingOnMobile();
     },
-    [pageCount, scrollToReadingOnMobile, setSearchParams],
+    [pageCount, setSearchParams],
   );
 
   const selectInsight = useCallback(
@@ -108,9 +104,8 @@ const Notes = () => {
         },
         { replace: true },
       );
-      scrollToReadingOnMobile();
     },
-    [activePage, insightBlocks, scrollToReadingOnMobile, setSearchParams],
+    [activePage, insightBlocks, setSearchParams],
   );
 
   const goToPreviousInsight = useCallback(() => {
@@ -138,15 +133,6 @@ const Notes = () => {
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
       if (event.key === "ArrowLeft") goToPreviousInsight();
       if (event.key === "ArrowRight") goToNextInsight();
     };
@@ -229,20 +215,130 @@ const Notes = () => {
     return query ? `/notes?${query}` : "/notes";
   }, [activePage, selectedInsight?.id]);
 
-  const metaDescription = selectedInsight?.body
-    ? plainSummary(selectedInsight.body).slice(0, 155)
-    : "Brief illuminations for quiet contemplation.";
-
   const isFirstOverall = activePage <= 1 && selectedIndex === 0;
   const isLastOverall =
     activePage >= pageCount && selectedIndex >= insightBlocks.length - 1;
+
+  useEffect(() => {
+    const syncStickySection = () => {
+      const placeholder = sectionPlaceholderRef.current;
+      const section = sectionRef.current;
+      const listEl = listScrollRef.current;
+      const articleEl = articleScrollRef.current;
+
+      if (!placeholder || !section || window.innerWidth < 1024) {
+        setStickyMetrics((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const placeholderRect = placeholder.getBoundingClientRect();
+      if (placeholderRect.width <= 0) {
+        setStickyMetrics((prev) => (prev === null ? prev : null));
+        return;
+      }
+
+      const siteHeader = document.querySelector("header");
+      const headerBottom = siteHeader?.getBoundingClientRect().bottom ?? 0;
+      const stickyTop = Math.max(0, Math.round(headerBottom)) + 16;
+      const sectionHeight = Math.max(440, window.innerHeight - stickyTop - 24);
+
+      const listMax = listEl
+        ? Math.max(0, listEl.scrollHeight - listEl.clientHeight)
+        : 0;
+      const articleMax = articleEl
+        ? Math.max(0, articleEl.scrollHeight - articleEl.clientHeight)
+        : 0;
+      const extraScroll = Math.max(listMax, articleMax);
+      const scrollOffset = stickyTop - placeholderRect.top;
+
+      let phase: "top" | "fixed" | "bottom" = "top";
+      if (extraScroll > 0 && scrollOffset > 0) {
+        phase = scrollOffset < extraScroll ? "fixed" : "bottom";
+      }
+
+      if (listEl) {
+        listEl.scrollTop =
+          phase === "top"
+            ? 0
+            : phase === "bottom"
+              ? listMax
+              : Math.min(scrollOffset, listMax);
+      }
+      if (articleEl) {
+        articleEl.scrollTop =
+          phase === "top"
+            ? 0
+            : phase === "bottom"
+              ? articleMax
+              : Math.min(scrollOffset, articleMax);
+      }
+
+      const nextLeft = Math.round(placeholderRect.left);
+      const nextWidth = Math.round(placeholderRect.width);
+
+      setStickyMetrics((prev) => {
+        if (
+          prev &&
+          prev.phase === phase &&
+          prev.stickyTop === stickyTop &&
+          prev.left === nextLeft &&
+          prev.width === nextWidth &&
+          prev.sectionHeight === sectionHeight &&
+          prev.extraScroll === extraScroll
+        ) {
+          return prev;
+        }
+        return {
+          phase,
+          stickyTop,
+          left: nextLeft,
+          width: nextWidth,
+          sectionHeight,
+          extraScroll,
+        };
+      });
+    };
+
+    const rafId = window.requestAnimationFrame(syncStickySection);
+    window.addEventListener("scroll", syncStickySection, { passive: true });
+    window.addEventListener("resize", syncStickySection);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", syncStickySection);
+      window.removeEventListener("resize", syncStickySection);
+    };
+  }, [insightBlocks.length, isLoading, selectedInsight?.id]);
+
+  const sectionStyle: CSSProperties | undefined = stickyMetrics
+    ? stickyMetrics.phase === "fixed"
+      ? {
+          position: "fixed",
+          top: stickyMetrics.stickyTop,
+          left: stickyMetrics.left,
+          width: stickyMetrics.width,
+          height: stickyMetrics.sectionHeight,
+          zIndex: 20,
+        }
+      : stickyMetrics.phase === "bottom"
+        ? {
+            position: "relative",
+            top: stickyMetrics.extraScroll,
+            height: stickyMetrics.sectionHeight,
+          }
+        : {
+            position: "relative",
+            height: stickyMetrics.sectionHeight,
+          }
+    : undefined;
 
   return (
     <>
       <PageMeta
         title={title}
-        description={metaDescription}
-        canonicalPath={shareUrl}
+        description={
+          selectedInsight?.body.slice(0, 155) ??
+          "Brief illuminations for quiet contemplation."
+        }
       />
       <ReaderWatermark type="note" />
       <div className="relative z-10 mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
@@ -275,120 +371,133 @@ const Notes = () => {
             New insights will appear here in time.
           </p>
         ) : (
-          <section className="relative my-10 overflow-hidden border-y border-primary/20 bg-background md:my-16">
-            <img
-              src={parchment}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-65 mix-blend-multiply"
-            />
-            <div className="relative grid min-h-[440px] lg:grid-cols-[minmax(300px,0.88fr)_minmax(0,1.7fr)]">
-              <div className="flex flex-col justify-between border-b border-primary/20 px-5 py-7 lg:max-h-[78vh] lg:border-b-0 lg:border-r lg:px-8 lg:py-8">
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="mb-5 flex shrink-0 flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-xs uppercase tracking-[0.22em] text-primary">
-                      All insights
-                    </p>
-                    <p className="text-xs italic text-muted-foreground">
-                      Select an opening to read
-                    </p>
+          <div
+            ref={sectionPlaceholderRef}
+            className="relative my-10 md:my-16"
+            style={
+              stickyMetrics
+                ? {
+                    minHeight:
+                      stickyMetrics.sectionHeight + stickyMetrics.extraScroll,
+                  }
+                : undefined
+            }
+          >
+            <section
+              ref={sectionRef}
+              style={sectionStyle}
+              className="relative overflow-hidden border-y border-primary/20 bg-background"
+            >
+              <img
+                src={parchment}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-fill opacity-65 mix-blend-multiply"
+              />
+              <div className="relative grid min-h-[440px] lg:h-full lg:min-h-0 lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
+                <div className="flex flex-col justify-between border-b border-primary/20 px-5 py-7 lg:min-h-0 lg:border-b-0 lg:border-r lg:px-8 lg:py-8">
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <div className="mb-6 flex shrink-0 items-baseline justify-between gap-4">
+                      <p className="text-xs uppercase tracking-[0.22em] text-primary">
+                        All insights
+                      </p>
+                      <p className="text-xs italic text-muted-foreground">
+                        Select an opening to read
+                      </p>
+                    </div>
+                    <ol
+                      ref={listScrollRef}
+                      className="divide-y divide-primary/15 lg:min-h-0 lg:flex-1 lg:overflow-hidden"
+                      aria-label="Insight openings"
+                    >
+                      {insightBlocks.map((insight, index) => {
+                        const isSelected = index === selectedIndex;
+                        return (
+                          <li key={insight.id} className="py-3">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => selectInsight(index)}
+                              aria-pressed={isSelected}
+                              className={`min-h-11 h-auto w-full justify-start whitespace-normal rounded-none px-0 py-1 text-left font-body font-normal hover:bg-transparent ${
+                                isSelected
+                                  ? "text-primary"
+                                  : "text-foreground/75 hover:text-primary"
+                              }`}
+                            >
+                              <span className="grid w-full grid-cols-[32px_1fr] gap-3">
+                                <span className="pt-0.5 font-heading text-sm italic text-primary/55">
+                                  {String(insight.position).padStart(2, "0")}
+                                </span>
+                                <span className="block text-sm leading-6">
+                                  {insight.title
+                                    ? formatTitleCase(insight.title)
+                                    : openingFor(insight.body)}
+                                </span>
+                              </span>
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   </div>
-                  <ol
-                    className="divide-y divide-primary/15 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2"
-                    aria-label="Insight openings"
-                  >
-                    {insightBlocks.map((insight, index) => {
-                      const isSelected = index === selectedIndex;
-                      return (
-                        <li key={insight.id} className="py-2.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={() => selectInsight(index)}
-                            aria-pressed={isSelected}
-                            className={`min-h-11 h-auto w-full justify-start whitespace-normal rounded-none px-2 py-2 text-left font-body font-normal transition-colors hover:bg-primary/[0.04] ${
-                              isSelected
-                                ? "border-l-2 border-primary bg-primary/[0.05] text-primary"
-                                : "border-l-2 border-transparent text-foreground/80 hover:text-primary"
-                            }`}
-                          >
-                            <span className="grid w-full grid-cols-[32px_1fr] gap-3">
-                              <span className="pt-0.5 font-heading text-sm italic text-primary/60">
-                                {String(insight.position).padStart(2, "0")}
-                              </span>
-                              <span className="block text-sm leading-6">
-                                {insight.title
-                                  ? formatTitleCase(insight.title)
-                                  : openingFor(insight.body)}
-                              </span>
-                            </span>
-                          </Button>
-                        </li>
-                      );
-                    })}
-                  </ol>
                 </div>
-                <PagePagination
-                  page={activePage}
-                  pageCount={pageCount}
-                  onPageChange={(nextPage) => changePage(nextPage, "first")}
-                  className="mt-4 shrink-0 border-t border-primary/15 pb-1 pt-4"
-                />
-              </div>
 
-              <div
-                ref={readingPanel}
-                className="scroll-mt-32 px-5 py-8 sm:px-8 md:px-12 md:py-12 lg:flex lg:max-h-[78vh] lg:min-h-0 lg:flex-col lg:px-14 xl:px-20"
-                aria-live="polite"
-              >
-                <div className="mb-8 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-primary/20 pb-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-primary">
-                    {selectedInsight?.position ?? selectedIndex + 1} of{" "}
-                    {totalCount}
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <ShareWriting title={title} url={shareUrl} />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-11 min-w-11 rounded-none text-primary"
-                      disabled={isFirstOverall}
-                      onClick={goToPreviousInsight}
-                      aria-label="Previous insight"
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="min-h-11 min-w-11 rounded-none text-primary"
-                      disabled={isLastOverall}
-                      onClick={goToNextInsight}
-                      aria-label="Next insight"
-                    >
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-                <article
-                  key={selectedInsight?.id ?? selectedIndex}
-                  className="content-enter max-w-[680px] lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3"
+                <div
+                  ref={readingPanel}
+                  className="scroll-mt-28 px-6 py-10 md:px-12 md:py-12 lg:flex lg:min-h-0 lg:flex-col lg:px-16 xl:px-24"
+                  aria-live="polite"
                 >
-                  {selectedInsight?.title && (
-                    <h2 className="mb-6 font-heading text-2xl font-medium leading-tight text-primary sm:text-3xl md:text-4xl">
-                      {formatTitleCase(selectedInsight.title)}
-                    </h2>
-                  )}
-                  <div className="prose-reading">
-                    <BlogBody
-                      body={selectedInsight?.body ?? ""}
-                      titleCaseHeadings
-                    />
+                  <div className="mb-9 flex shrink-0 items-center justify-between border-b border-primary/20 pb-5">
+                    <p className="text-xs uppercase tracking-[0.2em] text-primary">
+                      {selectedInsight?.position ?? selectedIndex + 1} of{" "}
+                      {totalCount}
+                    </p>
+                    <div className="flex gap-2">
+                      <ShareWriting title={title} url={shareUrl} />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-11 min-w-11 rounded-none text-primary"
+                        disabled={isFirstOverall}
+                        onClick={goToPreviousInsight}
+                        aria-label="Previous insight"
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-11 min-w-11 rounded-none text-primary"
+                        disabled={isLastOverall}
+                        onClick={goToNextInsight}
+                        aria-label="Next insight"
+                      >
+                        <ArrowRight className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
-                </article>
+                  <article
+                    ref={articleScrollRef}
+                    key={selectedInsight?.id ?? selectedIndex}
+                    className="content-enter max-w-[680px] lg:min-h-0 lg:flex-1 lg:overflow-hidden"
+                  >
+                    {selectedInsight?.title && (
+                      <h2 className="mb-6 font-heading text-3xl font-medium leading-tight text-primary md:text-4xl">
+                        {formatTitleCase(selectedInsight.title)}
+                      </h2>
+                    )}
+                    <div className="prose-reading">
+                      <BlogBody
+                        body={selectedInsight?.body ?? ""}
+                        titleCaseHeadings
+                      />
+                    </div>
+                  </article>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         )}
       </div>
     </>

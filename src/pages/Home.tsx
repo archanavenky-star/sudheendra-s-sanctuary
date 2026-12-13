@@ -21,20 +21,7 @@ const Home = () => {
 
   return (
     <>
-      <PageMeta
-        canonicalPath="/"
-        jsonLd={{
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-          name: "I Am The World",
-          description:
-            "A quiet space for spiritual reflection. Writings by Sudheendra Chaitanya.",
-          author: {
-            "@type": "Person",
-            name: "Sudheendra Chaitanya",
-          },
-        }}
-      />
+      <PageMeta />
       <div className="overflow-hidden">
         <header className="relative mx-auto mt-8 min-h-[280px] w-[calc(100%-2rem)] max-w-[1440px] overflow-hidden md:mt-12 md:aspect-[7/2] md:min-h-[280px] md:w-[calc(100%-6rem)]">
           <img
@@ -58,7 +45,7 @@ const Home = () => {
           </div>
         </header>
 
-        <div className="mx-auto max-w-[1440px] px-6 pb-8 pt-14 md:px-12 md:pt-36 xl:px-20">
+        <div className="mx-auto max-w-[1440px] px-6 pb-8 pt-24 md:px-12 md:pt-36 xl:px-20">
           {isLoading ? (
             <p className="py-12 font-heading text-2xl italic text-muted-foreground">
               Gathering the writings…
@@ -78,7 +65,7 @@ const Home = () => {
               </Button>
             </div>
           ) : (
-            <div className="grid gap-y-16 md:grid-cols-12 md:gap-x-10 md:gap-y-40">
+            <div className="grid gap-y-28 md:grid-cols-12 md:gap-x-10 md:gap-y-40">
               {articleEntries.length > 0 && (
                 <section className="md:col-span-8">
                   <div className="grid gap-10 border-t border-border md:grid-cols-[180px_1fr] md:gap-14">
@@ -181,7 +168,7 @@ const Home = () => {
                             <Link
                               key={series.title}
                               to={`/read/${target.slug}`}
-                              className="grid grid-cols-1 items-baseline gap-1.5 border-b border-primary-foreground/25 py-5 text-primary-foreground transition-opacity duration-500 hover:opacity-75 sm:grid-cols-[1fr_auto_auto] sm:gap-4"
+                              className="grid grid-cols-[1fr_auto_auto] items-baseline gap-4 border-b border-primary-foreground/25 py-5 text-primary-foreground transition-opacity duration-500 hover:opacity-75"
                             >
                               <span className="font-heading text-xl">
                                 {formatTitleCase(series.title)}

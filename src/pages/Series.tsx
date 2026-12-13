@@ -45,7 +45,6 @@ const Series = () => {
       <PageMeta
         title="Series"
         description="Ideas given the room to deepen, one part at a time."
-        canonicalPath={`/series${page > 1 ? `?page=${page}` : ""}`}
       />
       <div className="mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
         <CollectionHeader

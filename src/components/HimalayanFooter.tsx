@@ -4,7 +4,7 @@ import mountainSketch from "@/assets/mount-kailash-sketch.jpg";
 const HimalayanFooter = forwardRef<HTMLElement>((_, ref) => (
   <footer
     ref={ref}
-    className="relative mt-16 min-h-[360px] overflow-hidden md:mt-28 md:min-h-[560px] print:hidden"
+    className="relative mt-16 min-h-[360px] overflow-hidden md:mt-28 md:min-h-[560px]"
   >
     <img
       src={mountainSketch}
