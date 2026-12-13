@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useLocation } from "react-router-dom";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download } from "lucide-react";
 import ReaderWatermark from "@/components/ReaderWatermark";
 import ReadingProgress from "@/components/ReadingProgress";
 import SeriesIndex from "@/components/SeriesIndex";
@@ -15,6 +15,8 @@ import { useArchivedWriting, useWritings } from "@/hooks/use-writings";
 import BlogBody from "@/components/BlogBody";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
 import { formatTitleCase } from "@/lib/text-formatter";
+import { downloadArticleAsPdf } from "@/lib/pdf";
+import { toast } from "@/hooks/use-toast";
 
 export type ReadingArticleViewProps = {
   article: Article;
@@ -29,6 +31,7 @@ export const ReadingArticleView = ({
 }: ReadingArticleViewProps) => {
   const location = useLocation();
   const contentRef = useRef<HTMLDivElement>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const { progress, markFinished } = useSeriesProgress();
 
   const seriesArticles = useMemo(() => {
@@ -111,6 +114,25 @@ export const ReadingArticleView = ({
 
   const displayTitle = formatTitleCase(article.title);
 
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const filename = await downloadArticleAsPdf(article, contentRef.current);
+      toast({
+        title: "PDF downloaded",
+        description: `${filename} has been downloaded.`,
+      });
+    } catch {
+      toast({
+        title: "Could not create PDF",
+        description: "Please try again.",
+      });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   return (
     <>
       <PageMeta
@@ -123,12 +145,25 @@ export const ReadingArticleView = ({
         <header className="relative grid overflow-hidden border-b border-border py-10 md:grid-cols-12 md:py-14">
           <FadedCoverBackground article={article} />
           <div className="relative z-10 md:col-span-8 md:col-start-4">
-            <ShareWriting
-              title={displayTitle}
-              url={`${location.pathname}${location.search}`}
-              className="absolute right-0 top-0 z-10"
-            />
-            <h1 className="max-w-4xl pr-14 font-heading text-4xl font-medium leading-[1.12] text-primary md:text-5xl lg:text-6xl">
+            <div className="absolute right-0 top-0 z-10 flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={downloadingPdf}
+                onClick={() => void handleDownloadPdf()}
+                aria-label={`Download ${displayTitle} as PDF`}
+                title="Download as PDF"
+                className="h-11 gap-1.5 rounded-full px-3 text-xs uppercase tracking-[0.14em] text-primary hover:bg-primary/10 hover:text-primary"
+              >
+                <Download className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                <span>{downloadingPdf ? "Saving…" : "PDF"}</span>
+              </Button>
+              <ShareWriting
+                title={displayTitle}
+                url={`${location.pathname}${location.search}`}
+              />
+            </div>
+            <h1 className="max-w-4xl pr-32 font-heading text-4xl font-medium leading-[1.12] text-primary md:pr-36 md:text-5xl lg:text-6xl">
               {displayTitle}
             </h1>
             {article.status === "archived" && (
