@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   ChevronDown,
   Music,
@@ -27,31 +28,358 @@ const formatDuration = (seconds: number): string => {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 };
 
+export const MUSIC_SESSION_STORAGE_KEY = "iatw-music-playback";
+export const MUSIC_TRACK_SESSION_KEY = "iatw-music-track";
+
+type SessionPlaybackPreference = "playing" | "paused" | null;
+
+interface SavedTrackSession {
+  songId: string;
+  currentTime: number;
+}
+
+const FADE_DURATION_MS = 300;
+const FADE_STEP_MS = 25;
+
+const readSessionTrack = (): SavedTrackSession | null => {
+  try {
+    const raw = window.sessionStorage.getItem(MUSIC_TRACK_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedTrackSession>;
+    if (typeof parsed.songId === "string" && parsed.songId.trim()) {
+      const time =
+        typeof parsed.currentTime === "number" &&
+        Number.isFinite(parsed.currentTime) &&
+        parsed.currentTime >= 0
+          ? parsed.currentTime
+          : 0;
+      return { songId: parsed.songId, currentTime: time };
+    }
+  } catch {
+    // Ignore malformed or inaccessible sessionStorage entries.
+  }
+  return null;
+};
+
+const writeSessionTrack = (songId: string, currentTime: number) => {
+  try {
+    const safeTime =
+      Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : 0;
+    window.sessionStorage.setItem(
+      MUSIC_TRACK_SESSION_KEY,
+      JSON.stringify({ songId, currentTime: safeTime }),
+    );
+  } catch {
+    // Ignore storage failures.
+  }
+};
+
+const readSessionPreference = (): SessionPlaybackPreference => {
+  try {
+    const val = window.sessionStorage.getItem(MUSIC_SESSION_STORAGE_KEY);
+    if (val === "playing" || val === "paused") return val;
+  } catch {
+    // Ignore storage failures and fall back to default route behavior.
+  }
+  return null;
+};
+
+const writeSessionPreference = (preference: "playing" | "paused") => {
+  try {
+    window.sessionStorage.setItem(MUSIC_SESSION_STORAGE_KEY, preference);
+  } catch {
+    // Ignore storage failures; in-memory preference still applies.
+  }
+};
+
+const isDefaultMusicRoute = (pathname: string): boolean =>
+  pathname.startsWith("/read/") || pathname.startsWith("/notes");
+
 const MusicPlayer = () => {
+  const location = useLocation();
+  const isDefaultRoute = isDefaultMusicRoute(location.pathname);
   const { data: songs = [], isLoading } = usePublishedSongs();
 
   const [expanded, setExpanded] = useState(false);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [sessionPreference, setSessionPreference] =
+    useState<SessionPlaybackPreference>(() => readSessionPreference());
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volumePercent, setVolumePercent] = useState(80);
   const [muted, setMuted] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const historyRef = useRef<string[]>([]);
   const autoPlayNextRef = useRef(false);
+  const fadeTimerRef = useRef<number | null>(null);
+  const playAttemptIdRef = useRef(0);
+  const isPlayingRef = useRef(false);
+  const isDefaultRouteRef = useRef(isDefaultRoute);
+  const sessionPreferenceRef = useRef(sessionPreference);
+  const prevDefaultRouteRef = useRef(isDefaultRoute);
+  const restoredTrackRef = useRef<SavedTrackSession | null>(readSessionTrack());
+  const pendingSeekTimeRef = useRef<number | null>(null);
+  const lastSavedTimeRef = useRef(0);
+  const currentSongRef = useRef<Song | null>(null);
 
   const effectiveVolume = muted ? 0 : sliderPercentToVolume(volumePercent);
+  const volumeSettingsRef = useRef({ effectiveVolume, muted, volumePercent });
+  volumeSettingsRef.current = { effectiveVolume, muted, volumePercent };
+  isDefaultRouteRef.current = isDefaultRoute;
+  sessionPreferenceRef.current = sessionPreference;
+  currentSongRef.current = currentSong;
+
+  const setPlayingState = useCallback((next: boolean) => {
+    isPlayingRef.current = next;
+    setIsPlaying(next);
+  }, []);
+
   const maxPercentLabel = Math.round(MAX_PLAYER_VOLUME * 100);
   const actualPercentLabel = Math.round(effectiveVolume * 100);
 
-  // Choose an initial random song once songs arrive, or re-pick if current song was unpublished/deleted
+  const cancelFade = useCallback(() => {
+    if (fadeTimerRef.current !== null) {
+      window.clearInterval(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelFade, [cancelFade]);
+
+  const fadeVolume = useCallback(
+    (
+      audio: HTMLAudioElement,
+      from: number,
+      to: number,
+      durationMs: number,
+      onDone?: () => void,
+    ) => {
+      cancelFade();
+      const startVol = clampAudioVolume(from);
+      const endVol = clampAudioVolume(to);
+      audio.volume = startVol;
+
+      if (durationMs <= 0 || Math.abs(endVol - startVol) < 0.002) {
+        audio.volume = endVol;
+        onDone?.();
+        return;
+      }
+
+      const startTime = Date.now();
+      fadeTimerRef.current = window.setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(1, elapsed / durationMs);
+        audio.volume = clampAudioVolume(
+          startVol + (endVol - startVol) * progress,
+        );
+        if (progress >= 1) {
+          cancelFade();
+          audio.volume = endVol;
+          onDone?.();
+        }
+      }, FADE_STEP_MS);
+    },
+    [cancelFade],
+  );
+
+  const playWithFadeIn = useCallback(
+    (options?: { showErrorOnReject?: boolean; onBlocked?: () => void }) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+
+      cancelFade();
+      const { effectiveVolume: targetVol, muted: isMuted, volumePercent: pct } =
+        volumeSettingsRef.current;
+      const clampedTarget = isMuted || pct === 0 ? 0 : clampAudioVolume(targetVol);
+
+      audio.muted = isMuted || pct === 0;
+      const startVol = isPlayingRef.current ? clampAudioVolume(audio.volume) : 0;
+      audio.volume = startVol;
+      isPlayingRef.current = true;
+      const attemptId = ++playAttemptIdRef.current;
+
+      const finishFadeIn = () => {
+        if (attemptId !== playAttemptIdRef.current) return;
+        setPlayingState(true);
+        fadeVolume(audio, startVol, clampedTarget, FADE_DURATION_MS);
+      };
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            finishFadeIn();
+          })
+          .catch(() => {
+            if (attemptId !== playAttemptIdRef.current) return;
+            setPlayingState(false);
+            if (options?.showErrorOnReject) {
+              setPlaybackError("Unable to play this track.");
+            }
+            options?.onBlocked?.();
+          });
+      } else {
+        finishFadeIn();
+      }
+    },
+    [cancelFade, fadeVolume, setPlayingState],
+  );
+
+  const pauseWithFadeOut = useCallback(() => {
+    const audio = audioRef.current;
+    playAttemptIdRef.current += 1;
+    setPlayingState(false);
+    if (!audio) return;
+
+    if (currentSongRef.current) {
+      writeSessionTrack(currentSongRef.current.id, audio.currentTime || 0);
+      lastSavedTimeRef.current = audio.currentTime || 0;
+    }
+
+    const startVol = audio.muted ? 0 : clampAudioVolume(audio.volume);
+    if (startVol <= 0.002) {
+      cancelFade();
+      audio.volume = 0;
+      audio.pause();
+      return;
+    }
+
+    fadeVolume(audio, startVol, 0, FADE_DURATION_MS, () => {
+      audio.pause();
+    });
+  }, [cancelFade, fadeVolume, setPlayingState]);
+
+  // Close popup when clicking anywhere outside it
+  useEffect(() => {
+    if (!expanded) return;
+
+    const handleOutsideClick = (event: Event) => {
+      const target = event.target as Node | null;
+      if (!target || !target.isConnected) return;
+      if (containerRef.current && !containerRef.current.contains(target)) {
+        setExpanded(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
+    document.addEventListener("click", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
+      document.removeEventListener("click", handleOutsideClick);
+    };
+  }, [expanded]);
+
+  // Autoplay / fade-out orchestration across routes and session storage preference
+  useEffect(() => {
+    const prevWasDefault = prevDefaultRouteRef.current;
+    prevDefaultRouteRef.current = isDefaultRoute;
+
+    if (!currentSong) return;
+
+    const shouldPlay =
+      sessionPreference === "playing" ||
+      (sessionPreference === null && isDefaultRoute);
+
+    // Leaving read/note pages fades out default music unless user manually started playback
+    if (!shouldPlay) {
+      if (
+        isPlayingRef.current ||
+        (prevWasDefault && !isDefaultRoute && sessionPreference === null)
+      ) {
+        pauseWithFadeOut();
+      }
+      return;
+    }
+
+    if (isPlayingRef.current) return;
+
+    let active = true;
+    let cleanupGesture: (() => void) | undefined;
+
+    const startOrWaitForGesture = () => {
+      if (!active || isPlayingRef.current) return;
+      const latestPref = sessionPreferenceRef.current;
+      const stillAllowed =
+        latestPref === "playing" ||
+        (latestPref === null && isDefaultRouteRef.current);
+      if (!stillAllowed) return;
+
+      playWithFadeIn({
+        onBlocked: () => {
+          if (!active || cleanupGesture) return;
+          const resumeOnGesture = () => {
+            cleanupGesture?.();
+            cleanupGesture = undefined;
+            startOrWaitForGesture();
+          };
+          cleanupGesture = () => {
+            window.removeEventListener("pointerdown", resumeOnGesture);
+            window.removeEventListener("keydown", resumeOnGesture);
+          };
+          window.addEventListener("pointerdown", resumeOnGesture, {
+            once: true,
+          });
+          window.addEventListener("keydown", resumeOnGesture, { once: true });
+        },
+      });
+    };
+
+    startOrWaitForGesture();
+    return () => {
+      active = false;
+      cleanupGesture?.();
+    };
+  }, [
+    isDefaultRoute,
+    location.pathname,
+    currentSong?.id,
+    sessionPreference,
+    playWithFadeIn,
+    pauseWithFadeOut,
+  ]);
+
+  // Flush current track & timestamp on reload/tab-hide/unmount
+  useEffect(() => {
+    const persistCurrentPosition = () => {
+      const song = currentSongRef.current;
+      const audio = audioRef.current;
+      if (!song || !audio) return;
+      const time =
+        pendingSeekTimeRef.current !== null
+          ? pendingSeekTimeRef.current
+          : audio.currentTime || 0;
+      writeSessionTrack(song.id, time);
+      lastSavedTimeRef.current = time;
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        persistCurrentPosition();
+      }
+    };
+
+    window.addEventListener("pagehide", persistCurrentPosition);
+    window.addEventListener("beforeunload", persistCurrentPosition);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      persistCurrentPosition();
+      window.removeEventListener("pagehide", persistCurrentPosition);
+      window.removeEventListener("beforeunload", persistCurrentPosition);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
+
+  // Choose an initial song (restoring from sessionStorage if present) or re-pick if removed
   useEffect(() => {
     if (songs.length === 0) {
       setCurrentSong(null);
-      setIsPlaying(false);
+      setPlayingState(false);
       return;
     }
 
@@ -60,50 +388,92 @@ const MusicPlayer = () => {
         const refreshed = songs.find((s) => s.id === prev.id);
         if (refreshed) return refreshed;
       }
+
+      const saved = restoredTrackRef.current;
+      if (saved) {
+        restoredTrackRef.current = null;
+        const matched = songs.find((s) => s.id === saved.songId);
+        if (matched) {
+          historyRef.current = appendSongHistory(historyRef.current, matched.id);
+          pendingSeekTimeRef.current = saved.currentTime;
+          lastSavedTimeRef.current = saved.currentTime;
+          return matched;
+        }
+      }
+
       const next = pickNextSong(songs, historyRef.current, prev?.id);
       if (next) {
         historyRef.current = appendSongHistory(historyRef.current, next.id);
+        pendingSeekTimeRef.current = null;
+        lastSavedTimeRef.current = 0;
+        writeSessionTrack(next.id, 0);
       }
       return next;
     });
-  }, [songs]);
+  }, [songs, setPlayingState]);
 
-  // Enforce the 25% maximum volume ceiling on the underlying HTMLAudioElement
+  // Enforce the 25% maximum volume ceiling when not in an active fade
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = clampAudioVolume(effectiveVolume);
     audio.muted = muted || volumePercent === 0;
+    if (fadeTimerRef.current === null) {
+      audio.volume = clampAudioVolume(effectiveVolume);
+    }
   }, [effectiveVolume, muted, volumePercent, currentSong?.id]);
 
-  // Trigger playback cleanly after advancing tracks when already playing
+  // Apply pending restored position or reset timer on track change, and autoplay if advancing
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !currentSong) return;
 
-    setCurrentTime(0);
+    const pendingTime = pendingSeekTimeRef.current;
+    if (pendingTime !== null && pendingTime > 0) {
+      setCurrentTime(pendingTime);
+      // Try seeking immediately if metadata is already ready (or in test environments)
+      try {
+        const maxTime =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? Math.max(0, audio.duration - 0.25)
+            : pendingTime;
+        const target = Math.min(pendingTime, maxTime);
+        audio.currentTime = target;
+        if (audio.readyState >= 1) {
+          pendingSeekTimeRef.current = null;
+        }
+      } catch {
+        // Defer seek until onLoadedMetadata fires.
+      }
+    } else {
+      setCurrentTime(0);
+      pendingSeekTimeRef.current = null;
+    }
+
     setDuration(0);
     setPlaybackError(null);
 
     if (autoPlayNextRef.current) {
       autoPlayNextRef.current = false;
-      audio.volume = clampAudioVolume(effectiveVolume);
+      cancelFade();
+      audio.volume = clampAudioVolume(volumeSettingsRef.current.effectiveVolume);
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => setIsPlaying(false));
+        playPromise.catch(() => setPlayingState(false));
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentSong?.id]);
+  }, [currentSong?.id, cancelFade, setPlayingState]);
 
   const advanceToNextSong = useCallback(
     (autoplay: boolean) => {
       if (songs.length === 0) return;
       if (songs.length === 1 && audioRef.current) {
         audioRef.current.currentTime = 0;
+        lastSavedTimeRef.current = 0;
+        writeSessionTrack(songs[0].id, 0);
         if (autoplay) {
+          cancelFade();
           audioRef.current.volume = clampAudioVolume(effectiveVolume);
-          void audioRef.current.play().catch(() => setIsPlaying(false));
+          void audioRef.current.play().catch(() => setPlayingState(false));
         }
         return;
       }
@@ -111,50 +481,54 @@ const MusicPlayer = () => {
       const next = pickNextSong(songs, historyRef.current, currentSong?.id);
       if (!next) return;
       historyRef.current = appendSongHistory(historyRef.current, next.id);
+      pendingSeekTimeRef.current = null;
+      lastSavedTimeRef.current = 0;
+      writeSessionTrack(next.id, 0);
       autoPlayNextRef.current = autoplay;
       setCurrentSong(next);
     },
-    [songs, currentSong?.id, effectiveVolume],
+    [songs, currentSong?.id, effectiveVolume, cancelFade, setPlayingState],
   );
 
   const togglePlay = () => {
-    const audio = audioRef.current;
-    if (!audio || !currentSong) return;
+    if (!audioRef.current || !currentSong) return;
 
     setPlaybackError(null);
     if (isPlaying) {
-      audio.pause();
-      setIsPlaying(false);
+      writeSessionPreference("paused");
+      setSessionPreference("paused");
+      pauseWithFadeOut();
       return;
     }
 
-    audio.volume = clampAudioVolume(effectiveVolume);
-    const playPromise = audio.play();
-    setIsPlaying(true);
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch(() => {
-        setIsPlaying(false);
-        setPlaybackError("Unable to play this track.");
-      });
-    }
+    writeSessionPreference("playing");
+    setSessionPreference("playing");
+    playWithFadeIn({ showErrorOnReject: true });
   };
 
   const handleSeek = (values: number[]) => {
     const audio = audioRef.current;
     const nextTime = values[0] ?? 0;
+    pendingSeekTimeRef.current = null;
     setCurrentTime(nextTime);
     if (audio && Number.isFinite(nextTime)) {
       audio.currentTime = nextTime;
     }
+    if (currentSong) {
+      lastSavedTimeRef.current = nextTime;
+      writeSessionTrack(currentSong.id, nextTime);
+    }
   };
 
   const handleVolumeChangeSlider = (values: number[]) => {
+    cancelFade();
     const nextPercent = Math.min(100, Math.max(0, values[0] ?? 0));
     setVolumePercent(nextPercent);
     setMuted(nextPercent === 0);
   };
 
   const toggleMute = () => {
+    cancelFade();
     setMuted((prev) => {
       if (prev && volumePercent === 0) {
         setVolumePercent(80);
@@ -165,6 +539,7 @@ const MusicPlayer = () => {
 
   return (
     <div
+      ref={containerRef}
       className="fixed bottom-4 left-4 z-40 sm:bottom-6 sm:left-6"
       onKeyDown={(event) => {
         if (event.key === "Escape" && expanded) {
@@ -176,13 +551,53 @@ const MusicPlayer = () => {
         ref={audioRef}
         src={currentSong?.audio_url}
         preload="metadata"
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
+        onPlay={() => setPlayingState(true)}
+        onPause={() => {
+          setPlayingState(false);
+          if (
+            currentSong &&
+            audioRef.current &&
+            pendingSeekTimeRef.current === null
+          ) {
+            const time = audioRef.current.currentTime || 0;
+            lastSavedTimeRef.current = time;
+            writeSessionTrack(currentSong.id, time);
+          }
+        }}
         onTimeUpdate={() => {
-          if (audioRef.current) setCurrentTime(audioRef.current.currentTime);
+          const audio = audioRef.current;
+          if (!audio) return;
+          const time = audio.currentTime;
+          setCurrentTime(time);
+          if (
+            currentSong &&
+            pendingSeekTimeRef.current === null &&
+            Math.abs(time - lastSavedTimeRef.current) >= 1
+          ) {
+            lastSavedTimeRef.current = time;
+            writeSessionTrack(currentSong.id, time);
+          }
         }}
         onLoadedMetadata={() => {
-          if (audioRef.current) setDuration(audioRef.current.duration || 0);
+          const audio = audioRef.current;
+          if (!audio) return;
+          const mediaDuration = audio.duration || 0;
+          setDuration(mediaDuration);
+          if (
+            pendingSeekTimeRef.current !== null &&
+            pendingSeekTimeRef.current > 0
+          ) {
+            const target =
+              Number.isFinite(mediaDuration) && mediaDuration > 0
+                ? Math.min(
+                    pendingSeekTimeRef.current,
+                    Math.max(0, mediaDuration - 0.25),
+                  )
+                : pendingSeekTimeRef.current;
+            audio.currentTime = target;
+            setCurrentTime(target);
+            pendingSeekTimeRef.current = null;
+          }
         }}
         onVolumeChange={() => {
           const el = audioRef.current;
@@ -193,7 +608,7 @@ const MusicPlayer = () => {
         onEnded={() => advanceToNextSong(true)}
         onError={() => {
           setPlaybackError("Unable to load audio.");
-          setIsPlaying(false);
+          setPlayingState(false);
         }}
       />
 

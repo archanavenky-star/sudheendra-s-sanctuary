@@ -9,8 +9,11 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   };
 }
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
-import MusicPlayer from "@/components/MusicPlayer";
+import { MemoryRouter, useNavigate } from "react-router-dom";
+import MusicPlayer, {
+  MUSIC_SESSION_STORAGE_KEY,
+  MUSIC_TRACK_SESSION_KEY,
+} from "@/components/MusicPlayer";
 import AdminSongs from "@/pages/admin/AdminSongs";
 import * as songsHook from "@/hooks/use-songs";
 import * as songsApi from "@/lib/songs";
@@ -102,6 +105,7 @@ describe("Song shuffle & volume cap helpers", () => {
 describe("MusicPlayer", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.sessionStorage.clear();
     window.HTMLMediaElement.prototype.play = vi
       .fn()
       .mockResolvedValue(undefined);
@@ -115,7 +119,11 @@ describe("MusicPlayer", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
 
-    const { container } = render(<MusicPlayer />);
+    const { container } = render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
     const root = container.firstElementChild as HTMLElement;
     expect(root.className).toContain("fixed");
     expect(root.className).toContain("bottom-4");
@@ -157,7 +165,11 @@ describe("MusicPlayer", () => {
       isLoading: false,
     } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
 
-    const { container } = render(<MusicPlayer />);
+    const { container } = render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Open music player/i }));
 
     const audio = container.querySelector("audio") as HTMLAudioElement;
@@ -169,6 +181,338 @@ describe("MusicPlayer", () => {
     fireEvent.click(screen.getByRole("button", { name: /Next random song/i }));
     const nextSrc = audio.getAttribute("src");
     expect(nextSrc).not.toBe(initialSrc);
+  });
+
+  it("closes the popup when clicking anywhere outside while staying open on clicks inside", () => {
+    const songs = makeSongs(6);
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: songs,
+      isLoading: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <div>
+          <p>Outside page content</p>
+          <MusicPlayer />
+        </div>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Open music player/i }));
+    expect(
+      screen.getByRole("button", { name: /Collapse music player/i }),
+    ).toBeInTheDocument();
+
+    // Clicking inside the popup should keep it expanded
+    fireEvent.mouseDown(screen.getByText(/Sanctuary Music/i));
+    fireEvent.click(screen.getByText(/Sanctuary Music/i));
+    expect(
+      screen.queryByRole("button", { name: /Open music player/i }),
+    ).not.toBeInTheDocument();
+
+    // Clicking outside should close it
+    fireEvent.mouseDown(screen.getByText("Outside page content"));
+    fireEvent.click(screen.getByText("Outside page content"));
+    expect(
+      screen.getByRole("button", { name: /Open music player/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("autoplays music on /read pages only when not already playing", async () => {
+    const songs = makeSongs(6);
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: songs,
+      isLoading: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    window.HTMLMediaElement.prototype.play = playSpy;
+
+    const NavigatorHelper = () => {
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          onClick={() => navigate("/read/stillness-in-motion")}
+        >
+          Go to read page
+        </button>
+      );
+    };
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/read/quiet-inquiry"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+    playSpy.mockClear();
+
+    // Navigate while already playing -> should not trigger a second play()
+    render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <NavigatorHelper />
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+
+    expect(playSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open music player/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Play song/i }));
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Go to read page/i }));
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("resumes read-page autoplay on first user gesture if browser blocks initial play", async () => {
+    const songs = makeSongs(6);
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: songs,
+      isLoading: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    const playSpy = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockResolvedValueOnce(undefined);
+    window.HTMLMediaElement.prototype.play = playSpy;
+
+    render(
+      <MemoryRouter initialEntries={["/read/stillness-in-motion"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("autoplays on /notes and fades out when leaving default pages if user did not click play", async () => {
+    const songs = makeSongs(6);
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: songs,
+      isLoading: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    const pauseSpy = vi.fn();
+    window.HTMLMediaElement.prototype.play = playSpy;
+    window.HTMLMediaElement.prototype.pause = pauseSpy;
+
+    const RouteNav = () => {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button type="button" onClick={() => navigate("/articles")}>
+            Leave to articles
+          </button>
+          <button type="button" onClick={() => navigate("/notes")}>
+            Go to notes
+          </button>
+        </div>
+      );
+    };
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/notes"]}>
+        <RouteNav />
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+    const audio = container.querySelector("audio") as HTMLAudioElement;
+
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+    // Wait for fade-in to reach 20% (80% of 0.25 cap)
+    await waitFor(() => {
+      expect(audio.volume).toBeCloseTo(0.2, 2);
+    });
+
+    expect(window.sessionStorage.getItem(MUSIC_SESSION_STORAGE_KEY)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Leave to articles/i }));
+    await waitFor(() => {
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(audio.volume).toBe(0);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Go to notes/i }));
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("persists manual play/pause in sessionStorage and fades audio in and out", async () => {
+    const songs = makeSongs(6);
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: songs,
+      isLoading: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    const pauseSpy = vi.fn();
+    window.HTMLMediaElement.prototype.play = playSpy;
+    window.HTMLMediaElement.prototype.pause = pauseSpy;
+
+    const RouteNav = () => {
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button type="button" onClick={() => navigate("/articles")}>
+            Go to articles
+          </button>
+          <button type="button" onClick={() => navigate("/read/stillness")}>
+            Go to read
+          </button>
+        </div>
+      );
+    };
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={["/read/quiet"]}>
+        <RouteNav />
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+    const audio = container.querySelector("audio") as HTMLAudioElement;
+
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(audio.volume).toBeCloseTo(0.2, 2);
+    });
+
+    // User manually pauses -> saved in sessionStorage, fades out to 0 and pauses
+    fireEvent.click(screen.getByRole("button", { name: /Open music player/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Pause song/i }));
+    expect(window.sessionStorage.getItem(MUSIC_SESSION_STORAGE_KEY)).toBe(
+      "paused",
+    );
+    await waitFor(() => {
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(audio.volume).toBe(0);
+    });
+
+    // Navigating to another read page should stay paused because session says paused
+    // (Clicking outside also collapsed the popup, so reopen it before clicking Play.)
+    fireEvent.click(screen.getByRole("button", { name: /Go to read/i }));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    // User manually clicks Play -> saved in sessionStorage, keeps playing outside read/notes
+    fireEvent.click(screen.getByRole("button", { name: /Open music player/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Play song/i }));
+    expect(window.sessionStorage.getItem(MUSIC_SESSION_STORAGE_KEY)).toBe(
+      "playing",
+    );
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(2);
+      expect(audio.volume).toBeCloseTo(0.2, 2);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Go to articles/i }));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+
+    // Re-mounting in the same session on a non-read page resumes playback automatically
+    unmount();
+    playSpy.mockClear();
+    render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("remembers the playing song and timestamp in sessionStorage and resumes from it on reload", async () => {
+    const songs = makeSongs(6);
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: songs,
+      isLoading: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    window.HTMLMediaElement.prototype.play = playSpy;
+
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+
+    const audio = container.querySelector("audio") as HTMLAudioElement;
+    const playingSrc = audio.getAttribute("src") ?? "";
+    const playingSong = songs.find((s) => s.audio_url === playingSrc)!;
+    expect(playingSong).toBeDefined();
+
+    // User clicks Play and advances playback to 42.5 seconds
+    fireEvent.click(screen.getByRole("button", { name: /Open music player/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Play song/i }));
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+    });
+
+    Object.defineProperty(audio, "duration", {
+      configurable: true,
+      value: 180,
+    });
+    audio.currentTime = 42.5;
+    fireEvent.timeUpdate(audio);
+
+    // Flush via beforeunload / unmount (simulating page reload)
+    fireEvent(window, new Event("beforeunload"));
+    unmount();
+
+    const savedRaw = window.sessionStorage.getItem(MUSIC_TRACK_SESSION_KEY);
+    expect(savedRaw).not.toBeNull();
+    const saved = JSON.parse(savedRaw!);
+    expect(saved.songId).toBe(playingSong.id);
+    expect(saved.currentTime).toBeCloseTo(42.5, 2);
+
+    // Remount on /articles after reload -> restores the exact song at 42.5s and resumes playback
+    playSpy.mockClear();
+    const reloaded = render(
+      <MemoryRouter initialEntries={["/articles"]}>
+        <MusicPlayer />
+      </MemoryRouter>,
+    );
+
+    const reloadedAudio = reloaded.container.querySelector(
+      "audio",
+    ) as HTMLAudioElement;
+    expect(reloadedAudio.getAttribute("src")).toBe(playingSong.audio_url);
+
+    Object.defineProperty(reloadedAudio, "duration", {
+      configurable: true,
+      value: 180,
+    });
+    fireEvent.loadedMetadata(reloadedAudio);
+
+    await waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(reloadedAudio.currentTime).toBeCloseTo(42.5, 2);
+    });
+
+    reloaded.unmount();
   });
 });
 
