@@ -19,7 +19,7 @@ const CollectionHeader = ({
       </div>
     </div>
     <div className="mt-7 md:col-span-8 md:col-start-3 md:mt-0">
-      <h1 className="font-heading text-5xl leading-none text-primary md:text-7xl">
+      <h1 className="font-heading text-4xl leading-none text-primary sm:text-5xl md:text-7xl">
         {formatTitleCase(title)}
       </h1>
       <p className="mt-6 max-w-xl font-heading text-xl italic leading-relaxed text-foreground/70 md:text-2xl">

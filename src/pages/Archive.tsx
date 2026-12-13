@@ -129,6 +129,7 @@ const Archive = () => {
       <PageMeta
         title="Archive"
         description="Archived articles, insights, and series preserved for quiet reading."
+        canonicalPath={`/archive${activeTab !== "articles" ? `?tab=${activeTab}` : ""}`}
       />
       <div className="mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
         <CollectionHeader

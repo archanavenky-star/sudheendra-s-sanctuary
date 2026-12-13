@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { LogOut, Plus, BookOpen } from "lucide-react";
+import PageMeta from "@/components/PageMeta";
 import { Button } from "@/components/ui/button";
 import { useAdminAuth } from "@/hooks/use-admin-auth";
 
@@ -39,11 +40,12 @@ const AdminLayout = ({ children }: { children: ReactNode }) => {
           : undefined
       }
     >
+      <PageMeta title="Blog Administration" noIndex />
       <header
         ref={headerRef}
         className="sticky top-0 z-40 border-b border-border/70 bg-background/95 backdrop-blur-sm"
       >
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-4 md:px-10">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-5 py-4 md:px-10">
           <div>
             <Link to="/" className="font-heading text-2xl text-primary">I Am The World</Link>
             <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Blog administration</p>

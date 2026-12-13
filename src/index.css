@@ -193,9 +193,24 @@
   .prose-reading {
     @apply max-w-[640px] mx-auto;
     font-family: var(--font-body);
-    font-size: 1.125rem;
-    line-height: 1.78;
+    font-size: 1.0625rem;
+    line-height: 1.75;
     color: hsl(var(--foreground));
+    overflow-wrap: break-word;
+  }
+
+  .prose-reading a {
+    overflow-wrap: anywhere;
+  }
+
+  .prose-reading pre {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .prose-reading img {
+    max-width: 100%;
+    height: auto;
   }
 
   .prose-reading p {
@@ -308,5 +323,57 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 18mm 16mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1a1615 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .fade-in,
+  .fade-in-delay,
+  .fade-in-delay-2,
+  .content-enter,
+  .scroll-reveal,
+  .scroll-reveal.is-revealed {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .prose-reading {
+    max-width: 100% !important;
+    font-size: 11.5pt !important;
+    line-height: 1.72 !important;
+    color: #1a1615 !important;
+  }
+
+  .prose-reading h2,
+  .prose-reading h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .prose-reading blockquote,
+  .prose-reading img,
+  .prose-reading table,
+  .prose-reading pre {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .prose-reading img {
+    max-height: 520px !important;
   }
 }
