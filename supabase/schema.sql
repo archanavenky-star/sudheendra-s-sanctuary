@@ -107,6 +107,12 @@ insert into storage.buckets (id, name, public)
 values ('blog-images', 'blog-images', true)
 on conflict (id) do update set public = true;
 
+drop policy if exists "Admins can read blog images" on storage.objects;
+create policy "Admins can read blog images"
+on storage.objects for select
+to authenticated
+using (bucket_id = 'blog-images' and public.is_admin());
+
 drop policy if exists "Admins can upload blog images" on storage.objects;
 create policy "Admins can upload blog images"
 on storage.objects for insert
@@ -125,6 +131,90 @@ create policy "Admins can delete blog images"
 on storage.objects for delete
 to authenticated
 using (bucket_id = 'blog-images' and public.is_admin());
+
+-- Ambient music library
+create table if not exists public.songs (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  artist text not null default '',
+  audio_url text not null,
+  storage_path text,
+  status text not null default 'draft' check (status in ('draft', 'published')),
+  published_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists songs_status_idx on public.songs(status);
+create index if not exists songs_created_at_idx on public.songs(created_at desc);
+
+drop trigger if exists songs_set_updated_at on public.songs;
+create trigger songs_set_updated_at
+before update on public.songs
+for each row execute function public.set_blog_updated_at();
+
+alter table public.songs enable row level security;
+
+drop policy if exists "Anyone can read published songs" on public.songs;
+create policy "Anyone can read published songs"
+on public.songs for select
+to anon, authenticated
+using (status = 'published');
+
+drop policy if exists "Admins can read all songs" on public.songs;
+create policy "Admins can read all songs"
+on public.songs for select
+to authenticated
+using (public.is_admin());
+
+drop policy if exists "Admins can create songs" on public.songs;
+create policy "Admins can create songs"
+on public.songs for insert
+to authenticated
+with check (public.is_admin());
+
+drop policy if exists "Admins can update songs" on public.songs;
+create policy "Admins can update songs"
+on public.songs for update
+to authenticated
+using (public.is_admin())
+with check (public.is_admin());
+
+drop policy if exists "Admins can delete songs" on public.songs;
+create policy "Admins can delete songs"
+on public.songs for delete
+to authenticated
+using (public.is_admin());
+
+-- Public MP3 audio bucket. Upload/update/delete remain admin-only.
+insert into storage.buckets (id, name, public)
+values ('song-audio', 'song-audio', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Admins can read song audio" on storage.objects;
+create policy "Admins can read song audio"
+on storage.objects for select
+to authenticated
+using (bucket_id = 'song-audio' and public.is_admin());
+
+drop policy if exists "Admins can upload song audio" on storage.objects;
+create policy "Admins can upload song audio"
+on storage.objects for insert
+to authenticated
+with check (bucket_id = 'song-audio' and public.is_admin());
+
+drop policy if exists "Admins can update song audio" on storage.objects;
+create policy "Admins can update song audio"
+on storage.objects for update
+to authenticated
+using (bucket_id = 'song-audio' and public.is_admin())
+with check (bucket_id = 'song-audio' and public.is_admin());
+
+drop policy if exists "Admins can delete song audio" on storage.objects;
+create policy "Admins can delete song audio"
+on storage.objects for delete
+to authenticated
+using (bucket_id = 'song-audio' and public.is_admin());
 
 create or replace function public.get_published_series_page(
   p_page_number integer default 1,

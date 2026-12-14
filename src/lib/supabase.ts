@@ -234,3 +234,42 @@ export async function uploadBlogImage(file: File): Promise<string> {
   if (!response.ok) throw new Error(await parseError(response));
   return `${supabaseConfig.url}/storage/v1/object/public/blog-images/${path}`;
 }
+
+export async function uploadSongAudio(
+  file: File,
+): Promise<{ publicUrl: string; storagePath: string }> {
+  const session = await getSession();
+  if (!session) throw new Error("Please sign in first.");
+
+  const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+  const path = `${Date.now()}-${crypto.randomUUID()}-${safeName}`;
+  const response = await fetch(
+    `${supabaseConfig.url}/storage/v1/object/song-audio/${path}`,
+    {
+      method: "POST",
+      headers: headers(session.access_token, {
+        "Content-Type": file.type || "audio/mpeg",
+        "x-upsert": "false",
+      }),
+      body: file,
+    },
+  );
+
+  if (!response.ok) throw new Error(await parseError(response));
+  return {
+    publicUrl: `${supabaseConfig.url}/storage/v1/object/public/song-audio/${path}`,
+    storagePath: path,
+  };
+}
+
+export async function deleteSongAudio(storagePath: string): Promise<void> {
+  const trimmed = storagePath.trim();
+  if (!trimmed || !isSupabaseConfigured) return;
+  const session = await getSession();
+  if (!session) return;
+
+  await fetch(`${supabaseConfig.url}/storage/v1/object/song-audio/${trimmed}`, {
+    method: "DELETE",
+    headers: headers(session.access_token),
+  }).catch(() => undefined);
+}

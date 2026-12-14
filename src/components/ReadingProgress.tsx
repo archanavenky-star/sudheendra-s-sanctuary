@@ -53,7 +53,7 @@ const ReadingProgress = ({ targetRef }: ReadingProgressProps) => {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-x-0 top-0 z-[70] h-0.5 bg-border/40 print:hidden"
+      className="fixed inset-x-0 top-0 z-[70] h-0.5 bg-border/40"
     >
       <div
         className="h-full bg-primary transition-[width] duration-150 motion-reduce:transition-none"

@@ -11,11 +11,11 @@ import Notes from "./pages/Notes";
 import Series from "./pages/Series";
 import Archive from "./pages/Archive";
 import ReadingPage from "./pages/ReadingPage";
-import Piano from "./pages/Piano";
 import NotFound from "./pages/NotFound";
 import Home from "./pages/Home";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminBlogs from "./pages/admin/AdminBlogs";
+import AdminSongs from "./pages/admin/AdminSongs";
 import AdminEditor from "./pages/admin/AdminEditor";
 import AdminPreview from "./pages/admin/AdminPreview";
 import AdminGuard from "./components/AdminGuard";
@@ -147,6 +147,14 @@ const AppRoutes = () => {
                   }
                 />
                 <Route
+                  path="/admin/songs"
+                  element={
+                    <AdminGuard>
+                      <AdminSongs />
+                    </AdminGuard>
+                  }
+                />
+                <Route
                   path="/admin/blogs/new"
                   element={
                     <AdminGuard>
@@ -224,7 +232,6 @@ const AppRoutes = () => {
                   <Route path="/notes" element={<Notes />} />
                   <Route path="/series" element={<Series />} />
                   <Route path="/archive" element={<Archive />} />
-                  <Route path="/piano" element={<Piano />} />
                   <Route path="/read/:slug" element={<ReadingPage />} />
                   <Route
                     path="/admin/blogs/preview"
