@@ -40,16 +40,16 @@ const makeSongs = (count: number): Song[] =>
   }));
 
 describe("Song shuffle & volume cap helpers", () => {
-  it("caps audio volume at 25%", () => {
-    expect(MAX_PLAYER_VOLUME).toBe(0.25);
-    expect(clampAudioVolume(1)).toBe(0.25);
-    expect(clampAudioVolume(0.5)).toBe(0.25);
+  it("caps audio volume at 30%", () => {
+    expect(MAX_PLAYER_VOLUME).toBe(0.3);
+    expect(clampAudioVolume(1)).toBe(0.3);
+    expect(clampAudioVolume(0.5)).toBe(0.3);
     expect(clampAudioVolume(0.12)).toBe(0.12);
     expect(clampAudioVolume(-0.3)).toBe(0);
 
-    expect(sliderPercentToVolume(100)).toBe(0.25);
-    expect(sliderPercentToVolume(150)).toBe(0.25);
-    expect(sliderPercentToVolume(80)).toBeCloseTo(0.2, 5);
+    expect(sliderPercentToVolume(100)).toBe(0.3);
+    expect(sliderPercentToVolume(150)).toBe(0.3);
+    expect(sliderPercentToVolume(50)).toBeCloseTo(0.15, 5);
     expect(sliderPercentToVolume(0)).toBe(0);
   });
 
@@ -148,15 +148,15 @@ describe("MusicPlayer", () => {
     expect(
       screen.getByRole("slider", { name: /Music volume/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText("20%")).toBeInTheDocument();
+    expect(screen.getByText("25%")).toBeInTheDocument();
 
     const audio = container.querySelector("audio") as HTMLAudioElement;
-    expect(audio.volume).toBeLessThanOrEqual(0.25);
+    expect(audio.volume).toBeLessThanOrEqual(0.3);
 
-    // Ensure external/direct attempts to boost audio volume past 25% are clamped
+    // Ensure external/direct attempts to boost audio volume past 30% are clamped
     audio.volume = 0.9;
     fireEvent.volumeChange(audio);
-    expect(audio.volume).toBe(0.25);
+    expect(audio.volume).toBe(0.3);
 
     fireEvent.click(
       screen.getByRole("button", { name: /Collapse music player/i }),
@@ -363,9 +363,9 @@ describe("MusicPlayer", () => {
     await waitFor(() => {
       expect(playSpy).toHaveBeenCalledTimes(1);
     });
-    // Wait for fade-in to reach 20% (80% of 0.25 cap)
+    // Wait for fade-in to reach 25% default (out of 0.30 cap)
     await waitFor(() => {
-      expect(audio.volume).toBeCloseTo(0.2, 2);
+      expect(audio.volume).toBeCloseTo(0.25, 2);
     });
 
     expect(window.sessionStorage.getItem(MUSIC_SESSION_STORAGE_KEY)).toBeNull();
@@ -418,7 +418,7 @@ describe("MusicPlayer", () => {
 
     await waitFor(() => {
       expect(playSpy).toHaveBeenCalledTimes(1);
-      expect(audio.volume).toBeCloseTo(0.2, 2);
+      expect(audio.volume).toBeCloseTo(0.25, 2);
     });
 
     // User manually pauses -> saved in sessionStorage, fades out to 0 and pauses
@@ -446,7 +446,7 @@ describe("MusicPlayer", () => {
     );
     await waitFor(() => {
       expect(playSpy).toHaveBeenCalledTimes(2);
-      expect(audio.volume).toBeCloseTo(0.2, 2);
+      expect(audio.volume).toBeCloseTo(0.25, 2);
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Go to articles/i }));
@@ -578,7 +578,7 @@ describe("MusicPlayer", () => {
 
     await waitFor(() => {
       expect(playSpy).toHaveBeenCalledTimes(1);
-      expect(audio.volume).toBeCloseTo(0.2, 2);
+      expect(audio.volume).toBeCloseTo(0.25, 2);
     });
 
     // Leaving home to a non-default page without manual Play fades out and pauses
@@ -612,7 +612,7 @@ describe("MusicPlayer", () => {
 
     await waitFor(() => {
       expect(playSpy).toHaveBeenCalledTimes(1);
-      expect(audio.volume).toBeCloseTo(0.2, 2);
+      expect(audio.volume).toBeCloseTo(0.25, 2);
     });
 
     // Switch tab / minimize browser -> fades out & pauses, without setting session preference to paused
@@ -645,7 +645,7 @@ describe("MusicPlayer", () => {
 
     await waitFor(() => {
       expect(playSpy).toHaveBeenCalledTimes(2);
-      expect(audio.volume).toBeCloseTo(0.2, 2);
+      expect(audio.volume).toBeCloseTo(0.25, 2);
     });
   });
 

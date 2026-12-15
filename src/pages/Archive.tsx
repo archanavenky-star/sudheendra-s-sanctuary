@@ -8,7 +8,6 @@ import PagePagination from "@/components/PagePagination";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Article } from "@/data/content";
-import { useSeriesProgress } from "@/hooks/use-series-progress";
 import {
   PAGE_SIZE,
   useArchivedCounts,
@@ -63,7 +62,6 @@ const Archive = () => {
     activeTab === "insights",
   );
   const seriesQuery = usePagedArchivedSeries(page, activeTab === "series");
-  const { progress } = useSeriesProgress();
 
   const activeQuery =
     activeTab === "articles"
@@ -129,6 +127,11 @@ const Archive = () => {
       <PageMeta
         title="Archive"
         description="Archived articles, insights, and series preserved for quiet reading."
+        canonicalPath={`/archive${activeTab !== "articles" ? `?tab=${activeTab}` : ""}`}
+        breadcrumbs={[
+          { name: "Home", path: "/" },
+          { name: "Archive", path: "/archive" },
+        ]}
       />
       <div className="mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
         <CollectionHeader
@@ -194,12 +197,7 @@ const Archive = () => {
             </p>
           ) : activeTab === "series" ? (
             seriesGroups.map((group) => {
-              const completed = progress[group.title] ?? 0;
-              const target =
-                group.articles.find(
-                  (part) => (part.seriesPart ?? 0) > completed,
-                ) ?? group.articles[group.articles.length - 1];
-              const allFinished = completed >= group.articles.length;
+              const target = group.articles[0];
               return (
                 <section
                   key={group.title}
@@ -214,13 +212,9 @@ const Archive = () => {
                         to={`/read/${target.slug}`}
                         className="mt-6 inline-block border-b border-primary/50 pb-1 text-xs uppercase tracking-[0.16em] text-primary"
                       >
-                        {allFinished
-                          ? "Read again"
-                          : completed > 0 && target.seriesPart
-                            ? `Continue with Part ${target.seriesPart}`
-                            : target.seriesPart
-                              ? `Begin with Part ${target.seriesPart}`
-                              : "Read series"}{" "}
+                        {target.seriesPart
+                          ? `Begin with Part ${target.seriesPart}`
+                          : "Read series"}{" "}
                         →
                       </Link>
                     )}

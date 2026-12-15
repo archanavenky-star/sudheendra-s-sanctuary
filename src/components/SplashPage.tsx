@@ -22,7 +22,7 @@ const SplashPage = ({ onEnter }: SplashPageProps) => {
         alt="Himalayan peaks emerging in the light of dawn"
         className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
       />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-b from-background/20 via-background/45 to-background/95" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-b from-background/20 via-background/45 to-background/50" />
 
       <div className="flex min-h-[calc(100dvh-6rem)] w-full max-w-[1440px] flex-col items-center justify-between text-center">
         <span aria-hidden="true" className="h-12" />

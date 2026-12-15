@@ -22,6 +22,7 @@ import AdminGuard from "./components/AdminGuard";
 import { AdminAuthProvider } from "./hooks/use-admin-auth";
 import ScrollReveal from "@/components/ScrollReveal";
 import SiteLayout from "./components/SiteLayout";
+import MusicPlayer from "./components/MusicPlayer";
 
 const queryClient = new QueryClient();
 
@@ -181,82 +182,85 @@ const AppRoutes = () => {
 
   // Public website
   return (
-    <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
-      {showSplash ? (
-        <motion.div
-          key="splash"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={splashTransition}
-        >
-          <SplashPage onEnter={enterSite} />
-        </motion.div>
-      ) : (
-        <motion.div
-          key="site"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={splashTransition}
-        >
-          <SiteLayout wide onOpenSplash={openSplash}>
-            <AnimatePresence
-              mode="wait"
-              initial={false}
-              onExitComplete={scrollToTop}
-            >
-              <motion.div
-                key={location.pathname}
-                className="route-transition"
-                initial={{
-                  opacity: 0,
-                  y: shouldReduceMotion ? 0 : 8,
-                }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{
-                  opacity: 0,
-                  y: shouldReduceMotion ? 0 : -8,
-                }}
-                transition={{
-                  duration: shouldReduceMotion ? 0 : 0.2,
-                  ease: "easeOut",
-                }}
+    <>
+      <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
+        {showSplash ? (
+          <motion.div
+            key="splash"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={splashTransition}
+          >
+            <SplashPage onEnter={enterSite} />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="site"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={splashTransition}
+          >
+            <SiteLayout wide onOpenSplash={openSplash}>
+              <AnimatePresence
+                mode="wait"
+                initial={false}
+                onExitComplete={scrollToTop}
               >
-                <ScrollToTop />
-                <ScrollReveal />
+                <motion.div
+                  key={location.pathname}
+                  className="route-transition"
+                  initial={{
+                    opacity: 0,
+                    y: shouldReduceMotion ? 0 : 8,
+                  }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{
+                    opacity: 0,
+                    y: shouldReduceMotion ? 0 : -8,
+                  }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0 : 0.2,
+                    ease: "easeOut",
+                  }}
+                >
+                  <ScrollToTop />
+                  <ScrollReveal />
 
-                <Routes location={location}>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/articles" element={<Articles />} />
-                  <Route path="/notes" element={<Notes />} />
-                  <Route path="/series" element={<Series />} />
-                  <Route path="/archive" element={<Archive />} />
-                  <Route path="/read/:slug" element={<ReadingPage />} />
-                  <Route
-                    path="/admin/blogs/preview"
-                    element={
-                      <AdminGuard>
-                        <AdminPreview />
-                      </AdminGuard>
-                    }
-                  />
-                  <Route
-                    path="/admin/blogs/:id/preview"
-                    element={
-                      <AdminGuard>
-                        <AdminPreview />
-                      </AdminGuard>
-                    }
-                  />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </motion.div>
-            </AnimatePresence>
-          </SiteLayout>
-        </motion.div>
-      )}
-    </AnimatePresence>
+                  <Routes location={location}>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/articles" element={<Articles />} />
+                    <Route path="/notes" element={<Notes />} />
+                    <Route path="/series" element={<Series />} />
+                    <Route path="/archive" element={<Archive />} />
+                    <Route path="/read/:slug" element={<ReadingPage />} />
+                    <Route
+                      path="/admin/blogs/preview"
+                      element={
+                        <AdminGuard>
+                          <AdminPreview />
+                        </AdminGuard>
+                      }
+                    />
+                    <Route
+                      path="/admin/blogs/:id/preview"
+                      element={
+                        <AdminGuard>
+                          <AdminPreview />
+                        </AdminGuard>
+                      }
+                    />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </motion.div>
+              </AnimatePresence>
+            </SiteLayout>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <MusicPlayer />
+    </>
   );
 };
 

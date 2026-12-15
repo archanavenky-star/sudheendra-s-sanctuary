@@ -30,9 +30,10 @@ export interface SongInput {
 }
 
 /**
- * Maximum output volume on the audio element (25% ceiling for gentle ambient listening).
+ * Maximum output volume on the audio element (30% ceiling for gentle ambient listening).
  */
-export const MAX_PLAYER_VOLUME = 0.25;
+export const MAX_PLAYER_VOLUME = 0.3;
+export const DEFAULT_PLAYER_VOLUME = 0.25;
 export const NO_REPEAT_SONG_WINDOW = 5;
 
 export function clampAudioVolume(rawVolume: number): number {

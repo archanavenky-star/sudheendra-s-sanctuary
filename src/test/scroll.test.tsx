@@ -6,6 +6,7 @@ import Notes from "@/pages/Notes";
 import SiteLayout from "@/components/SiteLayout";
 import * as writingsHook from "@/hooks/use-writings";
 import * as blogsHook from "@/hooks/use-blogs";
+import * as songsHook from "@/hooks/use-songs";
 import type { InsightBlock } from "@/data/content";
 
 const sampleBlocks: InsightBlock[] = [
@@ -36,12 +37,21 @@ describe("scroll behavior", () => {
       get: () => scrollY,
     });
 
+    vi.spyOn(songsHook, "usePublishedSongs").mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof songsHook.usePublishedSongs>);
+
+    const queryClient = new QueryClient();
     const { container } = render(
-      <MemoryRouter initialEntries={["/read/sample"]}>
-        <SiteLayout>
-          <div>Article body</div>
-        </SiteLayout>
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/read/sample"]}>
+          <SiteLayout>
+            <div>Article body</div>
+          </SiteLayout>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     const header = container.querySelector("header")!;
@@ -72,7 +82,7 @@ describe("scroll behavior", () => {
     expect(header.className).toContain("translate-y-0");
   });
 
-  it("renders a single sticky manuscript scroll column with bottom Next/Previous buttons and inner scroll sync", () => {
+  it("renders the two-column Insights reader with index list and navigation controls", () => {
     vi.spyOn(writingsHook, "usePagedInsights").mockReturnValue({
       data: {
         items: sampleBlocks,
@@ -84,21 +94,6 @@ describe("scroll behavior", () => {
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof writingsHook.usePagedInsights>);
 
-    Object.defineProperty(window, "innerWidth", {
-      configurable: true,
-      writable: true,
-      value: 1280,
-    });
-    Object.defineProperty(window, "innerHeight", {
-      configurable: true,
-      writable: true,
-      value: 800,
-    });
-    window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      cb(0);
-      return 1;
-    }) as typeof window.requestAnimationFrame;
-
     const queryClient = new QueryClient();
     const { container } = render(
       <QueryClientProvider client={queryClient}>
@@ -109,66 +104,11 @@ describe("scroll behavior", () => {
     );
 
     expect(
-      screen.queryByRole("list", { name: "Insight openings" }),
-    ).not.toBeInTheDocument();
-
-    const section = container.querySelector("section")!;
-    const runway = section.parentElement!;
-    const articleEl = container.querySelector("article")!;
-    const prevButton = screen.getByRole("button", { name: "Previous insight" });
-    const nextButton = screen.getByRole("button", { name: "Next insight" });
-
-    expect(section.style.borderImageSource).toContain("manuscript-scroll");
-    expect(
-      Boolean(
-        articleEl.compareDocumentPosition(prevButton) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
-    expect(
-      Boolean(
-        articleEl.compareDocumentPosition(nextButton) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
-
-    Object.defineProperty(articleEl, "scrollHeight", { configurable: true, value: 800 });
-    Object.defineProperty(articleEl, "clientHeight", { configurable: true, value: 500 });
-
-    let runwayTop = 320;
-    runway.getBoundingClientRect = () =>
-      ({
-        top: runwayTop,
-        bottom: runwayTop + 1068,
-        left: 160,
-        right: 980,
-        width: 820,
-        height: 1068,
-        x: 160,
-        y: runwayTop,
-        toJSON: () => ({}),
-      }) as DOMRect;
-
-    fireEvent(window, new Event("resize"));
-    expect(section.style.position).toBe("sticky");
-    expect(section.style.top).toBe("16px");
-    expect(section.style.height).toBe("768px");
-    expect(runway.style.minHeight).toBe("1068px");
-
-    // Phase 1: before reaching stickyTop (16px)
-    fireEvent.scroll(window);
-    expect(articleEl.scrollTop).toBe(0);
-
-    // Phase 2: sticky while scrolling inner content (16 - (-104) = 120px)
-    runwayTop = -104;
-    fireEvent.scroll(window);
-    expect(section.style.position).toBe("sticky");
-    expect(articleEl.scrollTop).toBe(120);
-
-    // Phase 3: inner scroll exhausted (300px), runway ends cleanly to continue page scroll
-    runwayTop = -360;
-    fireEvent.scroll(window);
-    expect(section.style.position).toBe("sticky");
-    expect(articleEl.scrollTop).toBe(300);
+      screen.getByRole("list", { name: "Insight openings" }),
+    ).toBeInTheDocument();
+    const articleEl = container.querySelector("article");
+    expect(articleEl).toHaveTextContent("First insight paragraph.");
+    expect(screen.getByRole("button", { name: "Previous insight" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next insight" })).toBeEnabled();
   });
 });

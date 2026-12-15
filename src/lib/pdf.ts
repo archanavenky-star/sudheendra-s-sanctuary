@@ -1132,11 +1132,7 @@ export async function generateArticlePdfBlob(
         : "Article";
   const eyebrow =
     article.status === "archived" ? `${typeLabel} · Archived` : typeLabel;
-  const metaParts = [
-    article.authorName?.trim(),
-    article.date && article.date !== "Draft preview" ? article.date : "",
-  ].filter(Boolean);
-  const metaLine = metaParts.join(" · ");
+  const metaLine = article.authorName?.trim() ?? "";
 
   const blocks = extractBlocksFromArticle(article, renderedElement);
   const coverUrl = getArticleCoverImageUrl(article);

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import PageMeta from "@/components/PageMeta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,6 +35,7 @@ const AdminLogin = () => {
 
   return (
     <div className="min-h-screen bg-background px-6 py-16">
+      <PageMeta title="Admin Sign In" noIndex />
       <div className="mx-auto max-w-md">
         <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Private area</p>
         <h1 className="mt-4 font-heading text-5xl text-primary">Blog admin</h1>

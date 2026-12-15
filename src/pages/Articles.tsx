@@ -39,7 +39,7 @@ const Articles = () => {
   return (
     <CollectionPage
       title="Articles"
-      description="Standalone enquiries into life, awareness, and the ground beneath experience."
+      description="Introspection in the time of Corona."
       items={items}
       emblem={
         <img

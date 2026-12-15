@@ -2,7 +2,6 @@ import { useCallback, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageMeta from "@/components/PageMeta";
 import CollectionHeader from "@/components/CollectionHeader";
-import { useSeriesProgress } from "@/hooks/use-series-progress";
 import { PAGE_SIZE, usePagedSeries } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";
 import PagePagination from "@/components/PagePagination";
@@ -16,7 +15,6 @@ const Series = () => {
   const { data, isLoading, isError, refetch } = usePagedSeries(page);
   const groups = data?.items ?? [];
   const pageCount = Math.max(1, Math.ceil((data?.totalCount ?? 0) / PAGE_SIZE));
-  const { progress } = useSeriesProgress();
 
   const changePage = useCallback(
     (nextPage: number) => {
@@ -45,6 +43,11 @@ const Series = () => {
       <PageMeta
         title="Series"
         description="Ideas given the room to deepen, one part at a time."
+        canonicalPath={`/series${page > 1 ? `?page=${page}` : ""}`}
+        breadcrumbs={[
+          { name: "Home", path: "/" },
+          { name: "Series", path: "/series" },
+        ]}
       />
       <div className="mx-auto max-w-[1440px] px-6 pt-12 md:px-12 md:pt-20 xl:px-20">
         <CollectionHeader
@@ -83,12 +86,7 @@ const Series = () => {
             </p>
           ) : null}
           {groups.map((group) => {
-            const completed = progress[group.title] ?? 0;
-            const target =
-              group.articles.find(
-                (part) => (part.seriesPart ?? 0) > completed,
-              ) ?? group.articles[group.articles.length - 1];
-            const allFinished = completed >= group.articles.length;
+            const target = group.articles[0];
             return (
               <section
                 key={group.title}
@@ -103,11 +101,9 @@ const Series = () => {
                       to={`/read/${target.slug}`}
                       className="mt-6 inline-block border-b border-primary/50 pb-1 text-xs uppercase tracking-[0.16em] text-primary"
                     >
-                      {allFinished
-                        ? "Read again"
-                        : completed > 0
-                          ? `Continue with Part ${target.seriesPart}`
-                          : `Begin with Part ${target.seriesPart}`}{" "}
+                      {target.seriesPart
+                        ? `Begin with Part ${target.seriesPart}`
+                        : "Read series"}{" "}
                       →
                     </Link>
                   )}
@@ -117,16 +113,16 @@ const Series = () => {
                     <Link
                       key={article.slug}
                       to={`/read/${article.slug}`}
-                      className="group grid grid-cols-[52px_1fr] py-6 first:pt-0"
+                      className="group grid grid-cols-[auto_1fr] gap-4 py-6 first:pt-0 items-center"
                     >
                       <span className="font-heading text-2xl italic text-primary/50">
-                        {String(article.seriesPart).padStart(2, "0")}
+                        Part {String(article.seriesPart).padStart(2, "0")}:
                       </span>
                       <div>
                         {/* <h3 className="font-heading text-2xl leading-snug text-primary transition-colors duration-500 group-hover:text-foreground">
                           Part {String(article.seriesPart).padStart(2, "0")}
                         </h3> */}
-                        <p className="inline-block border-b border-primary/50 pb-1 text-xs uppercase tracking-[0.16em] text-primary">
+                        <p className="inline-block border-b border-primary/50 pb-1 text-xs tracking-[0.16em] text-primary">
                           {truncateWords(article.body, 5)}
                         </p>
                       </div>

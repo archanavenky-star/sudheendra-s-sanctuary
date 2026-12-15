@@ -192,44 +192,4 @@ describe("ReadingPage bottom Previous and Next buttons", () => {
     fireEvent.scroll(window);
     expect(bar.style.width).toBe("100%");
   });
-
-  it("marks a series part finished when scrolling reaches the end of contentRef", () => {
-    window.localStorage.clear();
-    Object.defineProperty(window, "innerHeight", {
-      configurable: true,
-      writable: true,
-      value: 800,
-    });
-    let scrollY = 0;
-    Object.defineProperty(window, "scrollY", {
-      configurable: true,
-      get: () => scrollY,
-    });
-
-    const { container } = renderAtSlug("river-part-2");
-    const contentBody = container.querySelector(".prose-reading") as HTMLElement;
-
-    contentBody.getBoundingClientRect = () =>
-      ({
-        top: 200 - scrollY,
-        bottom: 2000 - scrollY,
-        height: 1800,
-        left: 0,
-        right: 800,
-        width: 800,
-        x: 0,
-        y: 200 - scrollY,
-        toJSON: () => ({}),
-      }) as DOMRect;
-
-    scrollY = 600; // content bottom is 1400 > 800
-    fireEvent.scroll(window);
-    expect(window.localStorage.getItem("iatw-series-progress")).toBeNull();
-
-    scrollY = 1200; // content bottom is 800 <= 800
-    fireEvent.scroll(window);
-    expect(
-      JSON.parse(window.localStorage.getItem("iatw-series-progress") ?? "{}"),
-    ).toEqual({ "Mountain Rivers": 2 });
-  });
 });

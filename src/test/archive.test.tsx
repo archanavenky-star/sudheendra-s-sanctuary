@@ -358,4 +358,51 @@ describe("Archive status and public Archive page", () => {
       });
     }
   });
+
+  it("hides Archive tab in SiteLayout on home when there are no archived posts and shows it when present", () => {
+    vi.spyOn(blogsHook, "usePublishedBlog").mockReturnValue({
+      blog: null,
+      loading: false,
+      error: null,
+    });
+    const countsSpy = vi
+      .spyOn(writingsHook, "useArchivedCounts")
+      .mockReturnValue({
+        data: { article: 0, note: 0, series: 0 },
+      } as unknown as ReturnType<typeof writingsHook.useArchivedCounts>);
+
+    const queryClient = new QueryClient();
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <SiteLayout wide>
+            <div>Home</div>
+          </SiteLayout>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.queryByRole("link", { name: "Archive" }),
+    ).not.toBeInTheDocument();
+
+    countsSpy.mockReturnValue({
+      data: { article: 1, note: 0, series: 0 },
+    } as unknown as ReturnType<typeof writingsHook.useArchivedCounts>);
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/"]}>
+          <SiteLayout wide>
+            <div>Home</div>
+          </SiteLayout>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: "Archive" })).toHaveAttribute(
+      "href",
+      "/archive",
+    );
+  });
 });

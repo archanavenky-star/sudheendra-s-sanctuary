@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import InsightsEmblem from "@/components/InsightsEmblem";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
 import PageMeta from "@/components/PageMeta";
-import { useSeriesProgress } from "@/hooks/use-series-progress";
 import { useHomeWritings } from "@/hooks/use-writings";
 import { formatTitleCase } from "@/lib/text-formatter";
 import { truncateWords } from "@/lib/reading";
@@ -17,11 +16,27 @@ const Home = () => {
   const feature = articleEntries[0];
   const insight = data?.insight ?? null;
   const seriesGroups = data?.seriesGroups ?? [];
-  const { progress } = useSeriesProgress();
 
   return (
     <>
-      <PageMeta />
+      <PageMeta
+        canonicalPath="/"
+        jsonLd={[
+          {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            name: "I Am The World",
+            description:
+              "A quiet space for spiritual reflection. Writings by Sudheendra Chaitanya.",
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "Person",
+            name: "Sudheendra Chaitanya",
+            description: "A teacher of Advaita Vedanta.",
+          },
+        ]}
+      />
       <div className="overflow-hidden">
         <header className="relative mx-auto mt-8 min-h-[280px] w-[calc(100%-2rem)] max-w-[1440px] overflow-hidden md:mt-12 md:aspect-[7/2] md:min-h-[280px] md:w-[calc(100%-6rem)]">
           <img
@@ -39,13 +54,13 @@ const Home = () => {
               To remain still.
             </h1>
             <p className="mt-4 max-w-lg text-sm leading-7 text-primary-foreground/85 md:mt-5 md:text-base md:leading-7">
-              Essays, insights, and unfolding enquiries into awareness and the
-              life that moves through us.
+              Inquiry paths into the Self and the essential threads of the
+              universe
             </p>
           </div>
         </header>
 
-        <div className="mx-auto max-w-[1440px] px-6 pb-8 pt-24 md:px-12 md:pt-36 xl:px-20">
+        <div className="mx-auto max-w-[1440px] px-6 pb-8 pt-14 md:px-12 md:pt-36 xl:px-20">
           {isLoading ? (
             <p className="py-12 font-heading text-2xl italic text-muted-foreground">
               Gathering the writings…
@@ -65,7 +80,7 @@ const Home = () => {
               </Button>
             </div>
           ) : (
-            <div className="grid gap-y-28 md:grid-cols-12 md:gap-x-10 md:gap-y-40">
+            <div className="grid gap-y-16 md:grid-cols-12 md:gap-x-10 md:gap-y-40">
               {articleEntries.length > 0 && (
                 <section className="md:col-span-8">
                   <div className="grid gap-10 border-t border-border md:grid-cols-[180px_1fr] md:gap-14">
@@ -117,16 +132,16 @@ const Home = () => {
                   >
                     <div className="flex items-start justify-between">
                       <p className="text-xs uppercase tracking-[0.28em] text-primary">
-                        Insight
+                        Insights
                       </p>
                       <InsightsEmblem className="h-28 w-28 text-primary/65 transition-transform duration-700 group-hover:rotate-12 md:h-32 md:w-32" />
                     </div>
                     <blockquote className="mt-12 font-heading text-2xl italic leading-relaxed text-foreground md:text-3xl">
                       “{truncateWords(insight.excerpt || insight.body, 20)}”
                     </blockquote>
-                    <p className="mt-8 text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                      {insight.date}
-                    </p>
+                    <span className="mt-8 inline-block border-b border-primary/45 pb-0.5 text-xs uppercase tracking-[0.18em] text-primary transition-colors duration-300 group-hover:border-foreground group-hover:text-foreground">
+                      Read full insight...
+                    </span>
                   </Link>
                 </section>
               )}
@@ -151,34 +166,33 @@ const Home = () => {
                       <h2 className="font-heading text-4xl font-normal leading-tight md:text-5xl">
                         Explore the series
                       </h2>
-                      <p className="mt-6 max-w-lg text-sm leading-7 text-primary-foreground/75">
+                      {/* <p className="mt-6 max-w-lg text-sm leading-7 text-primary-foreground/75">
                         One question given the room to deepen, with each part
                         returning from a different point of view.
-                      </p>
+                      </p> */}
                       <div className="mt-10 border-t border-primary-foreground/25">
                         {seriesGroups.map((series) => {
-                          const completed = progress[series.title] ?? 0;
-                          const target =
-                            series.articles.find(
-                              (part) => (part.seriesPart ?? 0) > completed,
-                            ) ?? series.articles[series.articles.length - 1];
-                          const allFinished =
-                            completed >= series.articles.length;
+                          const totalParts = series.articles.length;
+                          const partLabel = totalParts === 1 ? "part" : "parts";
+                          const target = series.articles[0];
                           return target ? (
                             <Link
                               key={series.title}
                               to={`/read/${target.slug}`}
-                              className="grid grid-cols-[1fr_auto_auto] items-baseline gap-4 border-b border-primary-foreground/25 py-5 text-primary-foreground transition-opacity duration-500 hover:opacity-75"
+                              className="grid grid-cols-1 items-baseline gap-1.5 border-b border-primary-foreground/25 py-5 text-primary-foreground transition-opacity duration-500 hover:opacity-75 sm:grid-cols-[1fr_auto_auto] sm:gap-4"
                             >
-                              <span className="font-heading text-xl">
-                                {formatTitleCase(series.title)}
+                              <span>
+                                <span className="block font-heading text-xl">
+                                  {formatTitleCase(series.title)}
+                                </span>
+                                <span className="mt-1 block text-xs text-primary-foreground/70">
+                                  {`${totalParts} ${partLabel} to read`}
+                                </span>
                               </span>
                               <span className="text-xs uppercase tracking-[0.18em] text-primary-foreground/70">
-                                {allFinished
-                                  ? "Read again"
-                                  : completed > 0
-                                    ? `Continue with Part ${target.seriesPart}`
-                                    : `Begin with Part ${target.seriesPart}`}
+                                {target.seriesPart
+                                  ? `Begin with Part ${target.seriesPart}`
+                                  : "Read series"}
                               </span>
                               <span aria-hidden="true">→</span>
                             </Link>

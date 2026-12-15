@@ -15,11 +15,15 @@ import { usePublishedSongs } from "@/hooks/use-songs";
 import {
   appendSongHistory,
   clampAudioVolume,
+  DEFAULT_PLAYER_VOLUME,
   MAX_PLAYER_VOLUME,
   pickNextSong,
   sliderPercentToVolume,
   type Song,
 } from "@/lib/songs";
+
+const DEFAULT_VOLUME_PERCENT =
+  (DEFAULT_PLAYER_VOLUME / MAX_PLAYER_VOLUME) * 100;
 
 const formatDuration = (seconds: number): string => {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -116,7 +120,7 @@ const MusicPlayer = () => {
     useState<SessionPlaybackPreference>(() => readSessionPreference());
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volumePercent, setVolumePercent] = useState(80);
+  const [volumePercent, setVolumePercent] = useState(DEFAULT_VOLUME_PERCENT);
   const [muted, setMuted] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
 
@@ -208,12 +212,18 @@ const MusicPlayer = () => {
       if (!audio) return;
 
       cancelFade();
-      const { effectiveVolume: targetVol, muted: isMuted, volumePercent: pct } =
-        volumeSettingsRef.current;
-      const clampedTarget = isMuted || pct === 0 ? 0 : clampAudioVolume(targetVol);
+      const {
+        effectiveVolume: targetVol,
+        muted: isMuted,
+        volumePercent: pct,
+      } = volumeSettingsRef.current;
+      const clampedTarget =
+        isMuted || pct === 0 ? 0 : clampAudioVolume(targetVol);
 
       audio.muted = isMuted || pct === 0;
-      const startVol = isPlayingRef.current ? clampAudioVolume(audio.volume) : 0;
+      const startVol = isPlayingRef.current
+        ? clampAudioVolume(audio.volume)
+        : 0;
       audio.volume = startVol;
       isPlayingRef.current = true;
       const attemptId = ++playAttemptIdRef.current;
@@ -423,11 +433,17 @@ const MusicPlayer = () => {
         restoredTrackRef.current = null;
         if (mountedOnHomeRef.current) {
           // On home page reload, start a fresh random song instead of resuming the interrupted track
-          historyRef.current = appendSongHistory(historyRef.current, saved.songId);
+          historyRef.current = appendSongHistory(
+            historyRef.current,
+            saved.songId,
+          );
         } else {
           const matched = songs.find((s) => s.id === saved.songId);
           if (matched) {
-            historyRef.current = appendSongHistory(historyRef.current, matched.id);
+            historyRef.current = appendSongHistory(
+              historyRef.current,
+              matched.id,
+            );
             pendingSeekTimeRef.current = saved.currentTime;
             lastSavedTimeRef.current = saved.currentTime;
             return matched;
@@ -493,7 +509,9 @@ const MusicPlayer = () => {
         return;
       }
       cancelFade();
-      audio.volume = clampAudioVolume(volumeSettingsRef.current.effectiveVolume);
+      audio.volume = clampAudioVolume(
+        volumeSettingsRef.current.effectiveVolume,
+      );
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => setPlayingState(false));
@@ -587,7 +605,7 @@ const MusicPlayer = () => {
     cancelFade();
     setMuted((prev) => {
       if (prev && volumePercent === 0) {
-        setVolumePercent(80);
+        setVolumePercent(DEFAULT_VOLUME_PERCENT);
       }
       return !prev;
     });
