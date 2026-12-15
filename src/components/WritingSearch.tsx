@@ -1,20 +1,30 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, X } from "lucide-react";
-import { useWritings } from "@/hooks/use-writings";
+import { useSearchableWritings } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatTitleCase } from "@/lib/text-formatter";
 
 const WritingSearch = () => {
-  const { data: articles = [] } = useWritings();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const { data: articles = [], isLoading, isError } = useSearchableWritings(open);
   const normalized = query.trim().toLocaleLowerCase();
-  const results = useMemo(() => normalized
-    ? articles.filter((item) => `${item.title} ${item.excerpt} ${item.body}`.toLocaleLowerCase().includes(normalized)).slice(0, 6)
-    : [], [articles, normalized]);
+  const results = useMemo(
+    () =>
+      normalized
+        ? articles
+            .filter((item) =>
+              `${item.title} ${item.seriesTitle ?? ""} ${item.excerpt} ${item.body}`
+                .toLocaleLowerCase()
+                .includes(normalized),
+            )
+            .slice(0, 8)
+        : [],
+    [articles, normalized],
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -31,12 +41,25 @@ const WritingSearch = () => {
           {query && <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full" onClick={() => setQuery("")} aria-label="Clear search"><X className="h-4 w-4" /></Button>}
         </div>
         <div className="max-h-[420px] overflow-y-auto p-2">
-          {!normalized ? <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">Enter a word or phrase.</p> : results.length > 0 ? results.map((item) => (
-            <Link key={item.slug} to={`/read/${item.slug}`} onClick={() => setOpen(false)} className="block border-b border-border/70 px-3 py-4 last:border-0 hover:bg-muted/60">
-              <span className="block font-heading text-lg leading-snug text-primary">{formatTitleCase(item.title)}</span>
-              <span className="mt-1 block text-xs uppercase tracking-[0.12em] text-muted-foreground">{item.type === "note" ? "Insight" : item.type}</span>
-            </Link>
-          )) : <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">No writing found.</p>}
+          {!normalized ? (
+            <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">Enter a word or phrase.</p>
+          ) : isLoading ? (
+            <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">Searching writings…</p>
+          ) : isError ? (
+            <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">Unable to search writings right now.</p>
+          ) : results.length > 0 ? (
+            results.map((item) => (
+              <Link key={item.slug} to={`/read/${item.slug}`} onClick={() => setOpen(false)} className="block border-b border-border/70 px-3 py-4 last:border-0 hover:bg-muted/60">
+                <span className="block font-heading text-lg leading-snug text-primary">{formatTitleCase(item.title)}</span>
+                <span className="mt-1 block text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                  {item.type === "note" ? "Insight" : item.type}
+                  {item.status === "archived" ? " · Archived" : ""}
+                </span>
+              </Link>
+            ))
+          ) : (
+            <p className="px-3 py-7 text-center font-heading text-sm italic text-muted-foreground">No writing found.</p>
+          )}
         </div>
       </PopoverContent>
     </Popover>

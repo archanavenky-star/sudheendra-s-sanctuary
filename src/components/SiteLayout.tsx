@@ -167,7 +167,7 @@ const SiteLayout = ({
             })}
           </nav>
           <div className="flex items-center justify-self-end gap-1 sm:gap-2">
-            {/* <WritingSearch /> */}
+            <WritingSearch />
             <ShareWriting
               title={readingArticle?.title ?? "I Am The World"}
               url={`${location.pathname}${location.search}`}

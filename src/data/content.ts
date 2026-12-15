@@ -135,6 +135,27 @@ export async function fetchPublishedArticles(): Promise<Article[]> {
   return ((data as BlogRow[] | null) ?? []).map(mapBlogRowToArticle);
 }
 
+export async function fetchSearchableWritings(): Promise<Article[]> {
+  if (!supabase) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const { data, error } = await supabase
+    .from("blogs")
+    .select(
+      "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at",
+    )
+    .in("status", ["published", "archived"])
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data as BlogRow[] | null) ?? []).map(mapBlogRowToArticle);
+}
+
 export async function fetchPublishedWritingMeta(
   slug: string,
 ): Promise<WritingMeta | null> {

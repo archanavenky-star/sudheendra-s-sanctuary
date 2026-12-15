@@ -11,6 +11,7 @@ import {
   fetchPublishedNotesBatch,
   fetchPublishedSeriesPage,
   fetchPublishedWritingMeta,
+  fetchSearchableWritings,
   type Article,
   type HomeWritingsData,
 } from "@/data/content";
@@ -25,6 +26,16 @@ export function useWritings() {
   return useQuery<Article[], Error>({
     queryKey: WRITINGS_QUERY_KEY,
     queryFn: fetchPublishedArticles,
+    staleTime: WRITINGS_STALE_TIME,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useSearchableWritings(enabled = true) {
+  return useQuery<Article[], Error>({
+    queryKey: ["blogs", "searchable"] as const,
+    queryFn: fetchSearchableWritings,
+    enabled,
     staleTime: WRITINGS_STALE_TIME,
     refetchOnWindowFocus: false,
   });
