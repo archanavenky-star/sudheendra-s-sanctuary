@@ -193,9 +193,42 @@
   .prose-reading {
     @apply max-w-[640px] mx-auto;
     font-family: var(--font-body);
-    font-size: 1.125rem;
-    line-height: 1.78;
+    font-size: 1.0625rem;
+    line-height: 1.76;
     color: hsl(var(--foreground));
+    overflow-wrap: break-word;
+  }
+
+  .prose-reading a {
+    overflow-wrap: anywhere;
+  }
+
+  .prose-reading pre {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .prose-reading img {
+    @apply rounded-sm shadow-sm;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .prose-reading table {
+    @apply w-full border-collapse border border-border text-left text-sm;
+  }
+
+  .prose-reading th,
+  .prose-reading td {
+    @apply border border-border px-3 py-2 align-top;
+  }
+
+  .prose-reading thead tr {
+    @apply bg-muted/50;
+  }
+
+  .prose-reading tbody tr:hover {
+    @apply bg-primary/[0.02];
   }
 
   .prose-reading p {
@@ -215,7 +248,7 @@
   }
 
   .prose-reading blockquote {
-    @apply border-l-2 border-primary pl-6 my-8 italic;
+    @apply border-l-2 border-primary bg-primary/[0.025] py-3 pl-6 pr-5 my-8 italic rounded-r-sm;
     color: hsl(var(--muted-foreground));
   }
 
@@ -323,5 +356,57 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 18mm 16mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1a1615 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .fade-in,
+  .fade-in-delay,
+  .fade-in-delay-2,
+  .content-enter,
+  .scroll-reveal,
+  .scroll-reveal.is-revealed {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .prose-reading {
+    max-width: 100% !important;
+    font-size: 11.5pt !important;
+    line-height: 1.72 !important;
+    color: #1a1615 !important;
+  }
+
+  .prose-reading h2,
+  .prose-reading h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .prose-reading blockquote,
+  .prose-reading img,
+  .prose-reading table,
+  .prose-reading pre {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .prose-reading img {
+    max-height: 520px !important;
   }
 }

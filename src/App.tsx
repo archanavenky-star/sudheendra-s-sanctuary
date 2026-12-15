@@ -11,6 +11,7 @@ import Notes from "./pages/Notes";
 import Series from "./pages/Series";
 import Archive from "./pages/Archive";
 import ReadingPage from "./pages/ReadingPage";
+import Piano from "./pages/Piano";
 import NotFound from "./pages/NotFound";
 import Home from "./pages/Home";
 import AdminLogin from "./pages/admin/AdminLogin";
@@ -232,6 +233,7 @@ const AppRoutes = () => {
                   <Route path="/notes" element={<Notes />} />
                   <Route path="/series" element={<Series />} />
                   <Route path="/archive" element={<Archive />} />
+                  <Route path="/piano" element={<Piano />} />
                   <Route path="/read/:slug" element={<ReadingPage />} />
                   <Route
                     path="/admin/blogs/preview"

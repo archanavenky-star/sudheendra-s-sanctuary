@@ -113,6 +113,18 @@ export const ReadingArticleView = ({
       : formatTitleCase(item.title);
 
   const displayTitle = formatTitleCase(article.title);
+  const articleDescription = (article.excerpt || article.body)
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/[*_`~>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+  const coverImage =
+    article.coverImageUrl ||
+    ("cover_image_url" in article
+      ? ((article as Article & { cover_image_url?: string | null })
+          .cover_image_url ?? undefined)
+      : undefined);
 
   const handleDownloadPdf = async () => {
     if (downloadingPdf) return;
@@ -137,35 +149,82 @@ export const ReadingArticleView = ({
     <>
       <PageMeta
         title={isPreview ? `Preview: ${displayTitle}` : displayTitle}
-        description={article.excerpt || article.body.slice(0, 155)}
+        description={articleDescription}
+        canonicalPath={`/read/${article.slug}`}
+        type="article"
+        image={coverImage}
+        publishedTime={article.published_at || undefined}
+        author={article.authorName || "Sudheendra Chaitanya"}
+        noIndex={isPreview}
+        breadcrumbs={
+          isPreview
+            ? undefined
+            : [
+                { name: "Home", path: "/" },
+                { name: back.label, path: back.to },
+                { name: displayTitle, path: `/read/${article.slug}` },
+              ]
+        }
+        jsonLd={
+          isPreview
+            ? null
+            : {
+                "@context": "https://schema.org",
+                "@type": "Article",
+                headline: displayTitle,
+                description: articleDescription,
+                author: {
+                  "@type": "Person",
+                  name: article.authorName || "Sudheendra Chaitanya",
+                },
+                ...(article.published_at
+                  ? { datePublished: article.published_at }
+                  : {}),
+                ...(coverImage ? { image: coverImage } : {}),
+                publisher: {
+                  "@type": "Organization",
+                  name: "I Am The World",
+                },
+              }
+        }
       />
       <ReadingProgress key={article.slug} targetRef={contentRef} />
       <ReaderWatermark type={article.type} />
       <article className="relative z-10 mx-auto max-w-[1440px] px-6 md:px-12 xl:px-20">
         <header className="relative grid overflow-hidden border-b border-border py-10 md:grid-cols-12 md:py-14">
-          <FadedCoverBackground article={article} />
+          <div className="print:hidden">
+            <FadedCoverBackground article={article} />
+          </div>
           <div className="relative z-10 md:col-span-8 md:col-start-4">
-            <div className="absolute right-0 top-0 z-10 flex items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={downloadingPdf}
-                onClick={() => void handleDownloadPdf()}
-                aria-label={`Download ${displayTitle} as PDF`}
-                title="Download as PDF"
-                className="h-11 gap-1.5 rounded-full px-3 text-xs uppercase tracking-[0.14em] text-primary hover:bg-primary/10 hover:text-primary"
-              >
-                <Download className="h-[17px] w-[17px]" strokeWidth={1.6} />
-                <span>{downloadingPdf ? "Saving…" : "PDF"}</span>
-              </Button>
-              <ShareWriting
-                title={displayTitle}
-                url={`${location.pathname}${location.search}`}
-              />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <h1 className="max-w-4xl font-heading text-3xl font-medium leading-[1.12] text-primary sm:text-4xl md:text-5xl lg:text-6xl">
+                {displayTitle}
+              </h1>
+              <div className="flex shrink-0 items-center gap-1 self-start print:hidden">
+                {!isPreview && article.status !== "draft" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={downloadingPdf}
+                    onClick={() => void handleDownloadPdf()}
+                    aria-label={`Download ${displayTitle} as PDF`}
+                    title="Download as PDF"
+                    className="h-11 gap-1.5 rounded-full px-3 text-xs uppercase tracking-[0.14em] text-primary hover:bg-primary/10 hover:text-primary"
+                  >
+                    <Download className="h-[17px] w-[17px]" strokeWidth={1.6} />
+                    <span>{downloadingPdf ? "Saving…" : "PDF"}</span>
+                  </Button>
+                )}
+                <ShareWriting
+                  title={displayTitle}
+                  url={`${location.pathname}${location.search}`}
+                />
+              </div>
             </div>
-            <h1 className="max-w-4xl pr-32 font-heading text-4xl font-medium leading-[1.12] text-primary md:pr-36 md:text-5xl lg:text-6xl">
-              {displayTitle}
-            </h1>
+            <p className="mt-4 hidden text-xs uppercase tracking-[0.2em] text-muted-foreground print:block">
+              I Am The World · {article.authorName || "Sudheendra Chaitanya"}
+              {article.date ? ` · ${article.date}` : ""}
+            </p>
             {article.status === "archived" && (
               <p className="mt-3 text-xs uppercase tracking-[0.22em] text-muted-foreground">
                 Archived
@@ -180,7 +239,7 @@ export const ReadingArticleView = ({
         </header>
 
         {seriesArticles.length > 0 && (
-          <details className="border-b border-border py-5 md:hidden">
+          <details className="border-b border-border py-5 md:hidden print:hidden">
             <summary className="min-h-11 cursor-pointer py-3 text-xs uppercase tracking-[0.18em] text-primary">
               In this series
             </summary>
@@ -195,7 +254,7 @@ export const ReadingArticleView = ({
         )}
 
         <div className="grid py-6 md:grid-cols-12 md:py-8">
-          <aside className="hidden md:col-span-2 md:block">
+          <aside className="hidden md:col-span-2 md:block print:hidden">
             {seriesArticles.length > 0 ? (
               <nav
                 aria-label="Parts in this series"
@@ -226,7 +285,7 @@ export const ReadingArticleView = ({
           </div>
         </div>
 
-        <div className="mx-auto max-w-[820px] border-t border-border pt-10 text-center">
+        <div className="mx-auto max-w-[820px] border-t border-border pt-10 text-center print:hidden">
           <span
             aria-hidden="true"
             className="font-heading text-2xl text-primary"
@@ -300,7 +359,7 @@ export const ReadingArticleView = ({
             )}
           </nav>
         </div>
-        <div className="mx-auto mb-2 mt-5 max-w-[820px] text-center">
+        <div className="mx-auto mb-2 mt-5 max-w-[820px] text-center print:hidden">
           <Link
             to={back.to}
             className="inline-block min-h-11 py-3 text-sm text-primary"
