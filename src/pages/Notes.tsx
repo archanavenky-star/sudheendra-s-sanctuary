@@ -8,7 +8,6 @@ import SiteLayout from "@/components/SiteLayout";
 import PageMeta from "@/components/PageMeta";
 import { Button } from "@/components/ui/button";
 import ShareWriting from "@/components/ShareWriting";
-import parchment from "@/assets/insights-parchment.jpg";
 
 type InsightBlock = { id: string; body: string };
 
@@ -70,17 +69,19 @@ const Notes = () => {
         </header>
 
         {insightBlocks.length === 0 ? <p className="py-20 font-heading text-2xl italic text-muted-foreground">New insights will appear here in time.</p> : (
-          <section className="relative my-10 overflow-hidden border-y border-primary/20 md:my-16">
-            <img src={parchment} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-fill opacity-65 mix-blend-multiply" />
+          <section className="relative my-10 border-y border-primary/20 md:my-16">
             <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
-              <div className="border-b border-primary/20 px-5 py-7 lg:border-b-0 lg:border-r lg:px-8 lg:py-10">
-                <div className="mb-6 flex items-baseline justify-between gap-4"><p className="text-xs uppercase tracking-[0.22em] text-primary">All insights</p><p className="text-xs italic text-muted-foreground">Select an opening to read</p></div>
+              <div className="insights-manuscript px-6 py-9 lg:px-8 lg:py-12">
+                <div className="relative z-10">
+                <div className="mb-5 border-b border-primary/25 pb-6"><div aria-hidden="true" className="manuscript-ornament mb-5"><span>✧</span></div><p className="text-center text-xs uppercase tracking-[0.25em] text-primary">All insights</p><p className="mt-3 text-center text-xs italic text-foreground/70">Select an opening to read</p></div>
                 <ol className="divide-y divide-primary/15" aria-label="Insight openings">
                   {insightBlocks.map((insight, index) => {
                     const isSelected = index === selectedIndex;
-                    return <li key={insight.id} className="py-3"><Button type="button" variant="ghost" onClick={() => selectInsight(index, true)} aria-pressed={isSelected} className={`min-h-11 h-auto w-full justify-start whitespace-normal rounded-none px-0 py-1 text-left font-body font-normal hover:bg-transparent ${isSelected ? "text-primary" : "text-foreground/75 hover:text-primary"}`}><span className="grid w-full grid-cols-[32px_1fr] gap-3"><span className="pt-0.5 font-heading text-sm italic text-primary/55">{String(index + 1).padStart(2, "0")}</span><span className="block text-sm leading-6">{openingFor(insight.body)}</span></span></Button></li>;
+                    return <li key={insight.id} className="py-2"><Button type="button" variant="ghost" onClick={() => selectInsight(index, true)} aria-pressed={isSelected} className={`manuscript-opening min-h-11 h-auto w-full justify-start whitespace-normal rounded-none border-l-2 px-3 py-4 text-left font-body font-normal hover:bg-primary/5 ${isSelected ? "border-primary bg-primary/[0.065] text-primary" : "border-transparent text-foreground/80 hover:text-primary"}`}><span className="grid w-full grid-cols-[26px_1fr] gap-2"><span className="pt-0.5 font-heading text-base italic text-primary/65">{String(index + 1).padStart(2, "0")}</span><span className="block text-sm leading-7">{openingFor(insight.body)}</span></span></Button></li>;
                   })}
                 </ol>
+                <div aria-hidden="true" className="manuscript-ornament mt-7"><span>✧</span></div>
+                </div>
               </div>
 
               <div ref={readingPanel} className="scroll-mt-28 px-6 py-10 md:px-12 md:py-16 lg:min-h-[760px] lg:px-16 xl:px-24" aria-live="polite">
