@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { PAGE_SIZE, usePagedInsights } from "@/hooks/use-writings";
@@ -17,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import ShareWriting from "@/components/ShareWriting";
 import BlogBody from "@/components/BlogBody";
 import { formatTitleCase } from "@/lib/text-formatter";
-import parchment from "@/assets/insights-parchment.jpg";
 
 const plainSummary = (body: string) =>
   body
@@ -278,51 +271,45 @@ const Notes = () => {
             New insights will appear here in time.
           </p>
         ) : (
-          <section className="relative my-10 overflow-hidden border-y border-primary/20 bg-background md:my-16">
-            <img
-              src={parchment}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-65 mix-blend-multiply"
-            />
-            <div className="relative grid min-h-[440px] lg:grid-cols-[minmax(300px,0.88fr)_minmax(0,1.7fr)]">
-              <div className="flex flex-col justify-between border-b border-primary/20 px-5 py-7 lg:max-h-[78vh] lg:border-b-0 lg:border-r lg:px-8 lg:py-8">
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="mb-5 flex shrink-0 flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-xs uppercase tracking-[0.22em] text-primary">
+          <section className="relative my-10 border-y border-primary/20 md:my-16">
+            <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
+              <div className="insights-manuscript px-6 py-9 lg:px-8 lg:py-12">
+                <div className="relative z-10">
+                  <div className="mb-5 border-b border-primary/25 pb-6">
+                    <div
+                      aria-hidden="true"
+                      className="manuscript-ornament mb-5"
+                    >
+                      <span>✧</span>
+                    </div>
+                    <p className="text-center text-xs uppercase tracking-[0.25em] text-primary">
                       All insights
                     </p>
-                    <p className="text-xs italic text-muted-foreground">
+                    <p className="mt-3 text-center text-xs italic text-foreground/70">
                       Select an opening to read
                     </p>
                   </div>
                   <ol
-                    className="divide-y divide-primary/15 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2"
+                    className="divide-y divide-primary/15"
                     aria-label="Insight openings"
                   >
                     {insightBlocks.map((insight, index) => {
                       const isSelected = index === selectedIndex;
                       return (
-                        <li key={insight.id} className="py-2.5">
+                        <li key={insight.id} className="py-2">
                           <Button
                             type="button"
                             variant="ghost"
                             onClick={() => selectInsight(index)}
                             aria-pressed={isSelected}
-                            className={`min-h-11 h-auto w-full justify-start whitespace-normal rounded-none px-2 py-2 text-left font-body font-normal transition-colors hover:bg-primary/[0.04] ${
-                              isSelected
-                                ? "border-l-2 border-primary bg-primary/[0.05] text-primary"
-                                : "border-l-2 border-transparent text-foreground/80 hover:text-primary"
-                            }`}
+                            className={`manuscript-opening min-h-11 h-auto w-full justify-start whitespace-normal rounded-none border-l-2 px-3 py-4 text-left font-body font-normal hover:bg-primary/5 ${isSelected ? "border-primary bg-primary/[0.065] text-primary" : "border-transparent text-foreground/80 hover:text-primary"}`}
                           >
-                            <span className="grid w-full grid-cols-[32px_1fr] gap-3">
-                              <span className="pt-0.5 font-heading text-sm italic text-primary/60">
-                                {String(insight.position).padStart(2, "0")}
+                            <span className="grid w-full grid-cols-[26px_1fr] gap-2">
+                              <span className="pt-0.5 font-heading text-base italic text-primary/65">
+                                {String(index + 1).padStart(2, "0")}
                               </span>
-                              <span className="block text-sm leading-6">
-                                {insight.title
-                                  ? formatTitleCase(insight.title)
-                                  : openingFor(insight.body)}
+                              <span className="block text-sm leading-7">
+                                {openingFor(insight.body)}
                               </span>
                             </span>
                           </Button>
@@ -330,13 +317,10 @@ const Notes = () => {
                       );
                     })}
                   </ol>
+                  <div aria-hidden="true" className="manuscript-ornament mt-7">
+                    <span>✧</span>
+                  </div>
                 </div>
-                <PagePagination
-                  page={activePage}
-                  pageCount={pageCount}
-                  onPageChange={(nextPage) => changePage(nextPage, "first")}
-                  className="mt-4 shrink-0 border-t border-primary/15 pb-1 pt-4"
-                />
               </div>
 
               <div
