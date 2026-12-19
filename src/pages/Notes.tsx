@@ -273,7 +273,7 @@ const Notes = () => {
         ) : (
           <section className="relative my-10 border-y border-primary/20 md:my-16">
             <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
-              <div className="insights-manuscript px-6 py-9 lg:px-8 lg:py-12">
+              <div className="insights-manuscript-bound px-6 py-9 lg:px-8 lg:py-12">
                 <div className="relative z-10">
                   <div className="mb-5 border-b border-primary/25 pb-6">
                     <div
