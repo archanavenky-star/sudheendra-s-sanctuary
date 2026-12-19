@@ -47,6 +47,7 @@ const AppRoutes = () => {
         <Route path="/" element={<Home />} />
         <Route path="/articles" element={<Articles />} />
         <Route path="/notes" element={<Notes />} />
+        <Route path="/notes-option-2" element={<Notes manuscript="bound" />} />
         <Route path="/series" element={<Series />} />
         <Route path="/read/:slug" element={<ReadingPage />} />
         <Route path="*" element={<NotFound />} />

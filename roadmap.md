@@ -16,3 +16,4 @@
 - [x] Enlarge the original emblems on Home and raise the footer text for clear visibility.
 - [x] Tighten article title-to-body spacing and add subtle hover and press feedback to clickable elements.
 - [x] Add share controls to every writing and a private site-wide header search.
+- [x] Add and verify a separate bound-manuscript Insights option for comparison, preserving the parchment design.

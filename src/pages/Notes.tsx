@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { getArticlesByType } from "@/data/content";
 import InsightsEmblem from "@/components/InsightsEmblem";
@@ -23,7 +23,7 @@ const openingFor = (body: string) => {
   return `${words.slice(0, 17).join(" ")}${words.length > 17 ? "…" : ""}`;
 };
 
-const Notes = () => {
+const Notes = ({ manuscript = "parchment" }: { manuscript?: "parchment" | "bound" }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const readingPanel = useRef<HTMLDivElement>(null);
   const requestedId = searchParams.get("insight");
@@ -68,10 +68,16 @@ const Notes = () => {
           </div>
         </header>
 
+        <nav aria-label="Compare manuscript designs" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs text-primary">
+          <span className="uppercase tracking-[0.18em] text-muted-foreground">Compare designs</span>
+          <Link to={`/notes?insight=${selectedInsight?.id ?? ""}`} aria-current={manuscript === "parchment" ? "page" : undefined} className={`border-b pb-1 ${manuscript === "parchment" ? "border-primary" : "border-transparent hover:border-primary/40"}`}>Option 1 · Parchment</Link>
+          <Link to={`/notes-option-2?insight=${selectedInsight?.id ?? ""}`} aria-current={manuscript === "bound" ? "page" : undefined} className={`border-b pb-1 ${manuscript === "bound" ? "border-primary" : "border-transparent hover:border-primary/40"}`}>Option 2 · Bound manuscript</Link>
+        </nav>
+
         {insightBlocks.length === 0 ? <p className="py-20 font-heading text-2xl italic text-muted-foreground">New insights will appear here in time.</p> : (
           <section className="relative my-10 border-y border-primary/20 md:my-16">
             <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
-              <div className="insights-manuscript px-6 py-9 lg:px-8 lg:py-12">
+              <div className={`insights-manuscript ${manuscript === "bound" ? "insights-manuscript-bound" : ""} px-6 py-9 lg:px-8 lg:py-12`}>
                 <div className="relative z-10">
                 <div className="mb-5 border-b border-primary/25 pb-6"><div aria-hidden="true" className="manuscript-ornament mb-5"><span>✧</span></div><p className="text-center text-xs uppercase tracking-[0.25em] text-primary">All insights</p><p className="mt-3 text-center text-xs italic text-foreground/70">Select an opening to read</p></div>
                 <ol className="divide-y divide-primary/15" aria-label="Insight openings">
