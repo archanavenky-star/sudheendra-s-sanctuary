@@ -226,7 +226,6 @@
   }
 
   .insights-manuscript-bound {
-    margin: 18px 12px 18px 0;
     border-left: 14px solid hsl(var(--primary));
     border-radius: 2px 7px 7px 2px;
     background-color: hsl(var(--manuscript-light));

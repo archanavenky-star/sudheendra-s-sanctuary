@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 import logo from "@/assets/iatw-logo.svg";
@@ -62,10 +62,31 @@ const SiteLayout = ({
       readingStatus === "archived",
   );
   const [headerVisible, setHeaderVisible] = useState(true);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [authorOpen, setAuthorOpen] = useState(false);
   const previousScroll = useRef(0);
+  const headerRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+
+    const updateHeaderHeight = () => {
+      const next = Math.round(header.getBoundingClientRect().height);
+      if (next > 0) setHeaderHeight(next);
+    };
+
+    updateHeaderHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateHeaderHeight);
+      observer.observe(header);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateHeaderHeight);
+    return () => window.removeEventListener("resize", updateHeaderHeight);
+  }, []);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -134,8 +155,17 @@ const SiteLayout = ({
   };
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div
+      className="flex min-h-screen flex-col"
+      style={
+        {
+          "--site-header-height": `${headerHeight}px`,
+          "--site-header-offset": headerVisible ? `${headerHeight}px` : "0px",
+        } as CSSProperties
+      }
+    >
       <header
+        ref={headerRef}
         className={`sticky top-0 z-50 border-b border-border/80 bg-background/[0.97] backdrop-blur-sm transition-transform duration-300 print:hidden ${headerVisible ? "translate-y-0" : "-translate-y-full"}`}
       >
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3.5 sm:px-8 md:px-12 lg:grid lg:grid-cols-[160px_1fr_auto] lg:gap-6 lg:py-6 xl:grid-cols-[180px_1fr_auto] xl:px-20">

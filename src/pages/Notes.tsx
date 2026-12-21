@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { PAGE_SIZE, usePagedInsights } from "@/hooks/use-writings";
@@ -39,7 +46,10 @@ const Notes = () => {
     () => (!searchParams.has("page") && requestedId ? requestedId : undefined),
   );
   const pendingEdgeRef = useRef<"first" | "last" | null>(null);
+  const insightsListBarRef = useRef<HTMLDivElement>(null);
+  const openingsListRef = useRef<HTMLOListElement>(null);
   const readingPanel = useRef<HTMLDivElement>(null);
+  const [stickyListHeight, setStickyListHeight] = useState(0);
 
   const { data, isLoading, isError, refetch } = usePagedInsights(
     requestedPage,
@@ -206,6 +216,80 @@ const Notes = () => {
     setSearchParams,
   ]);
 
+  useEffect(() => {
+    const bar = insightsListBarRef.current;
+    if (!bar) return;
+
+    const updateHeight = () => {
+      setStickyListHeight(Math.round(bar.getBoundingClientRect().height));
+    };
+
+    updateHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(bar);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
+  }, [insightBlocks.length]);
+
+  useEffect(() => {
+    const list = openingsListRef.current;
+    if (!list) return;
+
+    const activeButton = list.querySelector<HTMLElement>(
+      '[aria-pressed="true"]',
+    );
+    const activeItem = activeButton?.closest("li") ?? activeButton;
+    if (!activeItem) return;
+
+    const behavior: ScrollBehavior = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+      ? "auto"
+      : "smooth";
+
+    const listRect = list.getBoundingClientRect();
+    const itemRect = activeItem.getBoundingClientRect();
+
+    // Vertical scroll keeping active item in view (desktop list)
+    if (list.scrollHeight > list.clientHeight) {
+      let nextScrollTop = list.scrollTop;
+      if (itemRect.top < listRect.top) {
+        nextScrollTop -= listRect.top - itemRect.top;
+      } else if (itemRect.bottom > listRect.bottom) {
+        nextScrollTop += itemRect.bottom - listRect.bottom;
+      } else {
+        nextScrollTop = list.scrollTop;
+      }
+      if (nextScrollTop !== list.scrollTop) {
+        if (typeof list.scrollTo === "function") {
+          list.scrollTo({ top: nextScrollTop, behavior });
+        } else {
+          list.scrollTop = nextScrollTop;
+        }
+      }
+    }
+
+    // Horizontal scroll keeping active item in view (mobile list)
+    if (list.scrollWidth > list.clientWidth) {
+      let nextScrollLeft = list.scrollLeft;
+      if (itemRect.left < listRect.left) {
+        nextScrollLeft -= listRect.left - itemRect.left;
+      } else if (itemRect.right > listRect.right) {
+        nextScrollLeft += itemRect.right - listRect.right;
+      }
+      if (nextScrollLeft !== list.scrollLeft) {
+        if (typeof list.scrollTo === "function") {
+          list.scrollTo({ left: nextScrollLeft, behavior });
+        } else {
+          list.scrollLeft = nextScrollLeft;
+        }
+      }
+    }
+  }, [selectedInsight?.id, selectedIndex]);
+
   const title = useMemo(
     () =>
       selectedInsight
@@ -271,11 +355,21 @@ const Notes = () => {
             New insights will appear here in time.
           </p>
         ) : (
-          <section className="relative my-10 border-y border-primary/20 md:my-16">
+          <section
+            className="relative my-10 border-y border-primary/20 md:my-16"
+            style={
+              {
+                "--insights-list-height": `${stickyListHeight}px`,
+              } as CSSProperties
+            }
+          >
             <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
-              <div className="insights-manuscript-bound px-6 py-9 lg:px-8 lg:py-12">
-                <div className="relative z-10">
-                  <div className="mb-5 border-b border-primary/25 pb-6">
+              <div
+                ref={insightsListBarRef}
+                className="insights-manuscript-bound sticky top-[calc(var(--site-header-offset,0px))] z-30 min-w-0 border-b border-primary/20 bg-background/95 px-4 py-3 backdrop-blur-sm transition-[top] duration-300 scroll-mt-32 lg:static lg:flex lg:max-h-[78vh] lg:min-h-0 lg:flex-col lg:border-b-0 lg:bg-transparent lg:px-8 lg:py-12 lg:backdrop-blur-none"
+              >
+                <div className="relative z-10 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+                  <div className="mb-5 hidden shrink-0 border-b border-primary/25 pb-6 lg:block">
                     <div
                       aria-hidden="true"
                       className="manuscript-ornament mb-5"
@@ -290,25 +384,29 @@ const Notes = () => {
                     </p>
                   </div>
                   <ol
-                    className="divide-y divide-primary/15"
+                    ref={openingsListRef}
+                    className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-mt-32 lg:block lg:min-h-0 lg:flex-1 lg:divide-y lg:divide-primary/15 lg:overflow-x-visible lg:overflow-y-auto lg:pr-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                     aria-label="Insight openings"
                   >
                     {insightBlocks.map((insight, index) => {
                       const isSelected = index === selectedIndex;
                       return (
-                        <li key={insight.id} className="py-2">
+                        <li
+                          key={insight.id}
+                          className="w-[215px] shrink-0 snap-start py-0 lg:w-auto lg:py-2"
+                        >
                           <Button
                             type="button"
                             variant="ghost"
                             onClick={() => selectInsight(index)}
                             aria-pressed={isSelected}
-                            className={`manuscript-opening min-h-11 h-auto w-full justify-start whitespace-normal rounded-none border-l-2 px-3 py-4 text-left font-body font-normal hover:bg-primary/5 ${isSelected ? "border-primary bg-primary/[0.065] text-primary" : "border-transparent text-foreground/80 hover:text-primary"}`}
+                            className={`manuscript-opening min-h-11 h-full w-full justify-start whitespace-normal rounded-none border-b-2 px-3 py-2.5 text-left font-body font-normal hover:bg-primary/5 lg:h-auto lg:border-b-0 lg:border-l-2 lg:py-4 ${isSelected ? "border-primary bg-primary/[0.065] text-primary" : "border-transparent text-foreground/80 hover:text-primary"}`}
                           >
-                            <span className="grid w-full grid-cols-[26px_1fr] gap-2">
-                              <span className="pt-0.5 font-heading text-base italic text-primary/65">
+                            <span className="grid w-full grid-cols-[24px_1fr] gap-2 lg:grid-cols-[26px_1fr]">
+                              <span className="pt-0.5 font-heading text-sm italic text-primary/65 lg:text-base">
                                 {String(index + 1).padStart(2, "0")}
                               </span>
-                              <span className="block text-sm leading-7">
+                              <span className="line-clamp-2 block text-xs leading-5 lg:line-clamp-none lg:text-sm lg:leading-7">
                                 {openingFor(insight.body)}
                               </span>
                             </span>
@@ -317,7 +415,10 @@ const Notes = () => {
                       );
                     })}
                   </ol>
-                  <div aria-hidden="true" className="manuscript-ornament mt-7">
+                  <div
+                    aria-hidden="true"
+                    className="manuscript-ornament mt-7 hidden shrink-0 lg:flex"
+                  >
                     <span>✧</span>
                   </div>
                 </div>
@@ -325,10 +426,10 @@ const Notes = () => {
 
               <div
                 ref={readingPanel}
-                className="scroll-mt-32 px-5 py-8 sm:px-8 md:px-12 md:py-12 lg:flex lg:max-h-[78vh] lg:min-h-0 lg:flex-col lg:px-14 xl:px-20"
+                className="min-w-0 scroll-mt-[calc(var(--site-header-offset,0px)+var(--insights-list-height,0px))] px-5 pb-8 pt-0 sm:px-8 md:px-12 lg:flex lg:max-h-[78vh] lg:min-h-0 lg:flex-col lg:scroll-mt-32 lg:px-14 lg:py-12 xl:px-20"
                 aria-live="polite"
               >
-                <div className="mb-8 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-primary/20 pb-4">
+                <div className="sticky top-[calc(var(--site-header-offset,0px)+var(--insights-list-height,0px))] z-20 -mx-5 mb-8 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-primary/20 bg-background/95 px-5 py-3 pb-4 backdrop-blur-sm transition-[top] duration-300 sm:-mx-8 sm:px-8 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:py-0 lg:pb-4 lg:backdrop-blur-none">
                   <p className="text-xs uppercase tracking-[0.2em] text-primary">
                     {selectedInsight?.position ?? selectedIndex + 1} of{" "}
                     {totalCount}
