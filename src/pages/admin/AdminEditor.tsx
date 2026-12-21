@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ExternalLink,
   ImagePlus,
+  RefreshCw,
   Save,
   Send,
   Trash2,
@@ -34,6 +35,7 @@ import {
   type BlogStatus,
 } from "@/lib/blog";
 import { uploadBlogImage } from "@/lib/supabase";
+import { generateRandomNatureCoverImageUrl } from "@/lib/nature-images";
 import { getBlogPreviewUrl, saveBlogPreviewDraft } from "@/lib/blog-preview";
 import {
   clearEditorFormatting,
@@ -57,7 +59,10 @@ const AdminEditor = () => {
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [generatingImage, setGeneratingImage] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const coverBusy = uploading || generatingImage || previewLoading;
   const [form, setForm] = useState<BlogInput>({
     slug: "",
     title: "",
@@ -185,11 +190,41 @@ const AdminEditor = () => {
     setUploading(true);
     setError(null);
     try {
-      set("coverImageUrl", await uploadBlogImage(file));
+      const nextUrl = await uploadBlogImage(file);
+      if (nextUrl && nextUrl !== form.coverImageUrl) {
+        setPreviewLoading(true);
+      }
+      set("coverImageUrl", nextUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed.");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const generateRandomCover = async () => {
+    setGeneratingImage(true);
+    setError(null);
+    try {
+      const used = form.coverImageUrl
+        ? new Set([form.coverImageUrl])
+        : undefined;
+      const nextUrl = await generateRandomNatureCoverImageUrl(used);
+      if (!nextUrl) {
+        throw new Error("Could not find a nature image right now. Try again.");
+      }
+      if (nextUrl !== form.coverImageUrl) {
+        setPreviewLoading(true);
+      }
+      set("coverImageUrl", nextUrl);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not generate a random image.",
+      );
+    } finally {
+      setGeneratingImage(false);
     }
   };
 
@@ -701,22 +736,61 @@ const AdminEditor = () => {
                   e.target.value = "";
                 }}
               />
-              {form.coverImageUrl && (
-                <img
-                  src={form.coverImageUrl}
-                  alt="Cover preview"
-                  className="mt-5 max-h-64 w-full object-cover"
-                />
+              {(form.coverImageUrl || generatingImage || uploading) && (
+                <div className="relative mt-5 min-h-40 w-full overflow-hidden border border-border/60 bg-muted/30">
+                  {form.coverImageUrl && (
+                    <img
+                      src={form.coverImageUrl}
+                      alt="Cover preview"
+                      onLoad={() => setPreviewLoading(false)}
+                      onError={() => {
+                        setPreviewLoading(false);
+                        setError("Could not load cover image preview.");
+                      }}
+                      className={`max-h-64 w-full object-cover transition-opacity duration-200 ${previewLoading ? "opacity-40" : "opacity-100"}`}
+                    />
+                  )}
+                  {coverBusy && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/65 text-xs text-primary backdrop-blur-[1px]"
+                    >
+                      <RefreshCw className="h-5 w-5 animate-spin" />
+                      <span>
+                        {uploading
+                          ? "Uploading…"
+                          : previewLoading
+                            ? "Loading preview…"
+                            : "Finding image…"}
+                      </span>
+                    </div>
+                  )}
+                </div>
               )}
               <Button
                 type="button"
                 variant="outline"
                 className="mt-5 w-full"
-                disabled={uploading}
+                disabled={coverBusy}
                 onClick={() => fileRef.current?.click()}
               >
                 <ImagePlus className="mr-2 h-4 w-4" />
                 {uploading ? "Uploading…" : "Upload image"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2 w-full"
+                disabled={coverBusy}
+                onClick={() => void generateRandomCover()}
+              >
+                <RefreshCw
+                  className={`mr-2 h-4 w-4 ${generatingImage || previewLoading ? "animate-spin" : ""}`}
+                />
+                {generatingImage || previewLoading
+                  ? "Generating…"
+                  : "Generate random image"}
               </Button>
               {form.coverImageUrl && (
                 <>
@@ -724,6 +798,7 @@ const AdminEditor = () => {
                     type="button"
                     variant="ghost"
                     className="mt-2 w-full"
+                    disabled={coverBusy}
                     onClick={() =>
                       insertHtml(
                         `<img src="${form.coverImageUrl}" alt="Cover image" />`,
@@ -736,8 +811,9 @@ const AdminEditor = () => {
                     type="button"
                     variant="ghost"
                     className="mt-1 w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    disabled={uploading}
+                    disabled={coverBusy}
                     onClick={() => {
+                      setPreviewLoading(false);
                       set("coverImageUrl", undefined);
                       if (fileRef.current) fileRef.current.value = "";
                     }}
