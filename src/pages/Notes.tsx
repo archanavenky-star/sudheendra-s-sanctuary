@@ -366,7 +366,7 @@ const Notes = () => {
             <div className="relative grid min-h-[760px] lg:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.7fr)]">
               <div
                 ref={insightsListBarRef}
-                className="insights-manuscript-bound sticky top-[calc(var(--site-header-offset,0px))] z-30 min-w-0 border-b border-primary/20 bg-background/95 px-4 py-3 backdrop-blur-sm transition-[top] duration-300 scroll-mt-32 lg:static lg:flex lg:max-h-[78vh] lg:min-h-0 lg:flex-col lg:border-b-0 lg:bg-transparent lg:px-8 lg:py-12 lg:backdrop-blur-none"
+                className="insights-manuscript-bound sticky top-[calc(var(--site-header-offset,0px))] z-30 min-w-0 border-b px-4 py-3 backdrop-blur-sm transition-[top] duration-300 scroll-mt-32 lg:static lg:flex lg:max-h-[78vh] lg:min-h-0 lg:flex-col lg:px-8 lg:py-12"
               >
                 <div className="relative z-10 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
                   <div className="mb-5 hidden shrink-0 border-b border-primary/25 pb-6 lg:block">
