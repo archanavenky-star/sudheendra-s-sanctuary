@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import bodhi from "@/assets/bodhi-leaf.png";
 import { PAGE_SIZE, usePagedArticles } from "@/hooks/use-writings";
 import CollectionPage from "@/components/CollectionPage";

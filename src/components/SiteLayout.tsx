@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router";
 import { Menu } from "lucide-react";
 import logo from "@/assets/iatw-logo.svg";
 import authorPhoto from "@/assets/author-bio.jpg";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import PageMeta from "@/components/PageMeta";
 import CollectionHeader from "@/components/CollectionHeader";
 import { PAGE_SIZE, usePagedSeries } from "@/hooks/use-writings";

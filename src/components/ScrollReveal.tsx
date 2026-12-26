@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 
 const REVEAL_SELECTOR = "main h1, main h2, main h3, main p, main blockquote, main li";
 

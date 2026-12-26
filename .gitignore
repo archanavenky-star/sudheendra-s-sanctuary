@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 .env
+.netlify
+build
+.react-router
 
 # Editor directories and files
 .vscode/*

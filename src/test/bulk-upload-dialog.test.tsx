@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import JSZip from "jszip";
 import BulkUploadDialog from "@/components/BulkUploadDialog";
 import { parseTxtToBlogInputs } from "@/lib/bulk-upload";

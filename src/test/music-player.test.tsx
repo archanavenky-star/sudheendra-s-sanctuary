@@ -9,7 +9,7 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   };
 }
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useNavigate } from "react-router-dom";
+import { MemoryRouter, useNavigate } from "react-router";
 import MusicPlayer, {
   MUSIC_SESSION_STORAGE_KEY,
   MUSIC_TRACK_SESSION_KEY,

@@ -6,7 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { PAGE_SIZE, usePagedInsights } from "@/hooks/use-writings";
 import InsightsEmblem from "@/components/InsightsEmblem";

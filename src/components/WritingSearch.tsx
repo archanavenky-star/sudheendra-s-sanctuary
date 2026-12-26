@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { Search, X } from "lucide-react";
 import { useSearchableWritings, useWritings } from "@/hooks/use-writings";
 import { Button } from "@/components/ui/button";

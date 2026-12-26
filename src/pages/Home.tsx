@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import InsightsEmblem from "@/components/InsightsEmblem";
 import FadedCoverBackground from "@/components/FadedCoverBackground";
 import PageMeta from "@/components/PageMeta";

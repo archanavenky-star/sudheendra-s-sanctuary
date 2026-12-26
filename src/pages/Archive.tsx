@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { Archive as ArchiveIcon } from "lucide-react";
 import CollectionHeader from "@/components/CollectionHeader";
 import FadedCoverBackground from "@/components/FadedCoverBackground";

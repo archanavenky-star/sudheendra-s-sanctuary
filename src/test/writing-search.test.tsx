@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import * as writingsHook from "@/hooks/use-writings";
 import WritingSearch from "@/components/WritingSearch";
 import type { Article } from "@/data/content";

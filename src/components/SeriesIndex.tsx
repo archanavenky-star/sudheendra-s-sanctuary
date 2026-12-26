@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import type { Article } from "@/data/content";
 import { formatTitleCase } from "@/lib/text-formatter";
 

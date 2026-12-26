@@ -1,9 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as
-  | string
-  | undefined;
+const getEnv = (key: string): string => {
+  const viteVal = (import.meta.env as Record<string, string | undefined> | undefined)?.[key];
+  if (viteVal) return viteVal;
+  if (typeof process !== "undefined" && process.env?.[key]) {
+    return process.env[key] ?? "";
+  }
+  return "";
+};
+
+const supabaseUrl = getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL");
+const supabaseAnonKey =
+  getEnv("VITE_SUPABASE_ANON_KEY") || getEnv("SUPABASE_ANON_KEY");
 
 export const supabase =
   supabaseUrl && supabaseAnonKey
@@ -26,8 +34,8 @@ export interface SupabaseUser {
 const STORAGE_KEY = "iatw-supabase-session";
 
 export const supabaseConfig = {
-  url: (import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/$/, ""),
-  anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? "",
+  url: supabaseUrl.replace(/\/$/, ""),
+  anonKey: supabaseAnonKey,
 };
 
 export const isSupabaseConfigured = Boolean(
@@ -37,6 +45,9 @@ export const isSupabaseConfigured = Boolean(
 let cachedSession: SupabaseSession | null = null;
 
 const loadSession = (): SupabaseSession | null => {
+  if (typeof window === "undefined" || typeof localStorage === "undefined") {
+    return null;
+  }
   if (cachedSession) return cachedSession;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -49,6 +60,9 @@ const loadSession = (): SupabaseSession | null => {
 
 const saveSession = (session: SupabaseSession | null) => {
   cachedSession = session;
+  if (typeof window === "undefined" || typeof localStorage === "undefined") {
+    return;
+  }
   try {
     if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     else localStorage.removeItem(STORAGE_KEY);

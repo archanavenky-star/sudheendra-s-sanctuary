@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import SplashPage from "@/components/SplashPage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router";
 import Articles from "./pages/Articles";
 import Notes from "./pages/Notes";
 import Series from "./pages/Series";

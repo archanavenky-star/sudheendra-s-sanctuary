@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router";
 import PageMeta from "@/components/PageMeta";
 import { useWritings } from "@/hooks/use-writings";
 import { getAdminBlog, type Blog } from "@/lib/blog";
