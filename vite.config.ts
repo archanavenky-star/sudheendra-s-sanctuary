@@ -11,7 +11,10 @@ export default defineConfig({
       overlay: false,
     },
   },
-  plugins: [reactRouter(), netlifyReactRouter()],
+  plugins: [
+    reactRouter(),
+    ...(process.env.NETLIFY === "true" ? [netlifyReactRouter()] : []),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

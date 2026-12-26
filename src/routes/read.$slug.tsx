@@ -5,6 +5,7 @@ import {
   buildWritingMetaTags,
   fetchWritingForSsr,
   SSR_CDN_CACHE_HEADERS,
+  type RuntimeEnv,
   type SsrWritingPayload,
 } from "@/lib/server-blog";
 
@@ -12,9 +13,12 @@ export function headers() {
   return SSR_CDN_CACHE_HEADERS;
 }
 
-export async function loader({ params, request }: LoaderFunctionArgs) {
+export async function loader({ params, request, context }: LoaderFunctionArgs) {
   const slug = params.slug ?? "";
-  const payload = await fetchWritingForSsr(slug);
+  const cfEnv = (
+    context as { cloudflare?: { env?: RuntimeEnv } } | undefined
+  )?.cloudflare?.env;
+  const payload = await fetchWritingForSsr(slug, cfEnv);
 
   if (!payload) {
     return data(

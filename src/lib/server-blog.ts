@@ -1,9 +1,22 @@
+import { createClient } from "@supabase/supabase-js";
 import {
   mapBlogRowToArticle,
   type Article,
   type BlogRow,
 } from "@/data/content";
-import { supabase } from "@/lib/supabase";
+import { supabase as sharedSupabase } from "@/lib/supabase";
+
+export type RuntimeEnv = Record<string, string | undefined>;
+
+const resolveSupabaseClient = (env?: RuntimeEnv) => {
+  if (sharedSupabase) return sharedSupabase;
+  const url = env?.VITE_SUPABASE_URL || env?.SUPABASE_URL;
+  const key = env?.VITE_SUPABASE_ANON_KEY || env?.SUPABASE_ANON_KEY;
+  if (url && key) {
+    return createClient(url, key);
+  }
+  return null;
+};
 
 const WRITING_COLUMNS =
   "id, slug, title, excerpt, body, type, series_title, series_part, series_total_parts, cover_image_url, author_name, status, published_at, created_at, updated_at";
@@ -26,10 +39,12 @@ export interface SsrWritingPayload {
  */
 export async function fetchWritingForSsr(
   slug: string,
+  env?: RuntimeEnv,
 ): Promise<SsrWritingPayload | null> {
-  if (!supabase || !slug) return null;
+  const client = resolveSupabaseClient(env);
+  if (!client || !slug) return null;
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from("blogs")
     .select(WRITING_COLUMNS)
     .in("status", ["published", "archived"])
@@ -41,7 +56,7 @@ export async function fetchWritingForSsr(
   const article = mapBlogRowToArticle(data as BlogRow);
   const status = article.status === "archived" ? "archived" : "published";
 
-  let siblingsQuery = supabase
+  let siblingsQuery = client
     .from("blogs")
     .select(WRITING_COLUMNS)
     .eq("status", status)
