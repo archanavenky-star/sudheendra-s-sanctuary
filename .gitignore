@@ -15,6 +15,7 @@ dist-ssr
 .netlify
 build
 .react-router
+.wrangler
 
 # Editor directories and files
 .vscode/*

@@ -185,7 +185,7 @@ function AppShell() {
 
   if (isAdminRoute) {
     return (
-      <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
+      <AnimatePresence mode="wait" initial={false} onExitComplete={scrollToTop}>
         <motion.div
           key="admin"
           initial={{ opacity: 0 }}
@@ -219,7 +219,7 @@ function AppShell() {
 
   return (
     <>
-      <AnimatePresence mode="wait" onExitComplete={scrollToTop}>
+      <AnimatePresence mode="wait" initial={false} onExitComplete={scrollToTop}>
         {showSplash ? (
           <motion.div
             key="splash"
