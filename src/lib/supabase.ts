@@ -1,17 +1,20 @@
 import { createClient } from "@supabase/supabase-js";
 
-const getEnv = (key: string): string => {
-  const viteVal = (import.meta.env as Record<string, string | undefined> | undefined)?.[key];
-  if (viteVal) return viteVal;
+const getProcessEnv = (key: string): string => {
   if (typeof process !== "undefined" && process.env?.[key]) {
     return process.env[key] ?? "";
   }
   return "";
 };
 
-const supabaseUrl = getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL");
+const supabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL ||
+  getProcessEnv("VITE_SUPABASE_URL") ||
+  getProcessEnv("SUPABASE_URL");
 const supabaseAnonKey =
-  getEnv("VITE_SUPABASE_ANON_KEY") || getEnv("SUPABASE_ANON_KEY");
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  getProcessEnv("VITE_SUPABASE_ANON_KEY") ||
+  getProcessEnv("SUPABASE_ANON_KEY");
 
 const noopWebSocket = class {
   constructor() {

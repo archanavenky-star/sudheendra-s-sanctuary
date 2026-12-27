@@ -110,14 +110,12 @@ const MusicPlayer = () => {
   const isDefaultRoute = isDefaultMusicRoute(location.pathname);
   const { data: songs = [], isLoading } = usePublishedSongs();
 
-  const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
-    getPageVisibility(),
-  );
+  const [isPageVisible, setIsPageVisible] = useState<boolean>(true);
   const [expanded, setExpanded] = useState(false);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [sessionPreference, setSessionPreference] =
-    useState<SessionPlaybackPreference>(() => readSessionPreference());
+    useState<SessionPlaybackPreference>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volumePercent, setVolumePercent] = useState(DEFAULT_VOLUME_PERCENT);
@@ -140,7 +138,7 @@ const MusicPlayer = () => {
   const isPageVisibleRef = useRef(isPageVisible);
   const sessionPreferenceRef = useRef(sessionPreference);
   const prevAutoPlayRouteRef = useRef(isAutoPlayRoute);
-  const restoredTrackRef = useRef<SavedTrackSession | null>(readSessionTrack());
+  const restoredTrackRef = useRef<SavedTrackSession | null>(null);
   const pendingSeekTimeRef = useRef<number | null>(null);
   const lastSavedTimeRef = useRef(0);
   const currentSongRef = useRef<Song | null>(null);
@@ -300,6 +298,16 @@ const MusicPlayer = () => {
       document.removeEventListener("click", handleOutsideClick);
     };
   }, [expanded]);
+
+  // Hydrate browser-only visibility and session state after mount to prevent SSR mismatches
+  useEffect(() => {
+    setIsPageVisible(getPageVisibility());
+    const savedPref = readSessionPreference();
+    if (savedPref !== null) {
+      setSessionPreference(savedPref);
+    }
+    restoredTrackRef.current = readSessionTrack();
+  }, []);
 
   // Track browser tab switches and window minimization via Page Visibility API
   useEffect(() => {
