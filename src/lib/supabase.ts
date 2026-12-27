@@ -13,9 +13,20 @@ const supabaseUrl = getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL");
 const supabaseAnonKey =
   getEnv("VITE_SUPABASE_ANON_KEY") || getEnv("SUPABASE_ANON_KEY");
 
+const noopWebSocket = class {
+  constructor() {
+    throw new Error("WebSocket is not available in this SSR environment.");
+  }
+} as unknown as typeof WebSocket;
+
 export const supabase =
   supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
+    ? createClient(supabaseUrl, supabaseAnonKey, {
+        realtime:
+          typeof globalThis.WebSocket === "undefined"
+            ? { transport: noopWebSocket }
+            : undefined,
+      })
     : null;
 
 export interface SupabaseSession {
