@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router";
 import PageMeta from "@/components/PageMeta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,8 +16,16 @@ const AdminLogin = () => {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!loading && session) {
+      navigate((location.state as any)?.from?.pathname ?? "/admin/blogs", {
+        replace: true,
+      });
+    }
+  }, [loading, session, navigate, location.state]);
+
   if (loading) return <div className="min-h-screen grid place-items-center text-muted-foreground">Checking access…</div>;
-  if (session) return <Navigate to={(location.state as any)?.from?.pathname ?? "/admin/blogs"} replace />;
+  if (session) return <div className="min-h-screen grid place-items-center text-muted-foreground">Redirecting…</div>;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
